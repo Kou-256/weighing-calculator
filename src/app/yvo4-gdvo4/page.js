@@ -6,7 +6,10 @@ import { Button } from "@/components/base/buttons/button";
 import { DirectionProvider } from "@/components/foundations/direction/direction";
 import { resetWeighingStockWorkspace } from "@/lib/calculator-reset.mjs";
 import NotebookTransfer from "./NotebookTransfer";
-import { StockProvider, useStocks, StockManager, DeliverySelector, StockDose, StockBudget, setStockLines, liquidBudget } from "./StockWorkspace";
+import { StockProvider, useStocks, StockManager, DeliverySelector, StockDose, StockBudget, allStockLines, liquidBudget } from "./StockWorkspace";
+import CompositionImport from "./CompositionImport";
+import PipettePlan from "./PipettePlan";
+import { buildTipPlan } from "../../lib/pipette-plan.mjs";
 import { csvCell, downloadFile, concentration } from "../../lib/stocks.mjs";
 import AcidDilutionCalculator from "./AcidDilutionCalculator";
 import { DEFAULT_CONCENTRATION_STEP, validConcentrationStep, concentrationPrecision, shiftConcentration } from "../../lib/concentration-step.mjs";
@@ -86,6 +89,8 @@ const STORAGE_KEYS = {
   decimalPlaces: "weighing_decimalPlaces",
   adjustmentStep: "weighing_adjustmentStep",
   concentrationStep: "weighing_concentrationStep",
+  setLabels: "weighing_setLabels",
+  resultOrder: "weighing_resultOrder",
 };
 
 const makeSetNumbers = (count) =>
@@ -244,6 +249,8 @@ function MainComponent() {
   const [concentrationSets, setConcentrationSets] = React.useState(() => makeEmptySets(DEFAULT_SET_COUNT));
   const [measuredValues, setMeasuredValues] = React.useState(() => makeEmptySets(DEFAULT_SET_COUNT));
   const [weightedMaterials, setWeightedMaterials] = React.useState(() => makeEmptySets(DEFAULT_SET_COUNT));
+  const [setLabels, setSetLabels] = React.useState({});
+  const [resultOrder, setResultOrder] = React.useState("material");
   const [results, setResults] = React.useState(null);
   const [errorMessage, setErrorMessage] = React.useState("");
   const [showMaterials, setShowMaterials] = React.useState(false);
@@ -282,6 +289,9 @@ function MainComponent() {
       setConcentrationSets(normalizeSets(JSON.parse(localStorage.getItem(STORAGE_KEYS.concentrationSets) || "{}"), savedCount));
       setMeasuredValues(normalizeSets(JSON.parse(localStorage.getItem(STORAGE_KEYS.measuredValues) || "{}"), savedCount));
       setWeightedMaterials(normalizeSets(JSON.parse(localStorage.getItem(STORAGE_KEYS.weightedMaterials) || "{}"), savedCount));
+      const savedLabels = JSON.parse(localStorage.getItem(STORAGE_KEYS.setLabels) || "{}");
+      setSetLabels(savedLabels && typeof savedLabels === "object" ? savedLabels : {});
+      setResultOrder(localStorage.getItem(STORAGE_KEYS.resultOrder) === "set" ? "set" : "material");
     } catch (error) {
       console.error("保存済みデータを読み込めませんでした。", error);
     } finally {
@@ -302,9 +312,11 @@ function MainComponent() {
       [STORAGE_KEYS.concentrationSets]: JSON.stringify(concentrationSets),
       [STORAGE_KEYS.measuredValues]: JSON.stringify(measuredValues),
       [STORAGE_KEYS.weightedMaterials]: JSON.stringify(weightedMaterials),
+      [STORAGE_KEYS.setLabels]: JSON.stringify(setLabels),
+      [STORAGE_KEYS.resultOrder]: resultOrder,
     };
     Object.entries(values).forEach(([key, value]) => localStorage.setItem(key, value));
-  }, [isHydrated, selectedCompound, selectedDopants, targetMol, setCount, decimalPlaces, adjustmentStep, concentrationStep, concentrationSets, measuredValues, weightedMaterials]);
+  }, [isHydrated, selectedCompound, selectedDopants, targetMol, setCount, decimalPlaces, adjustmentStep, concentrationStep, concentrationSets, measuredValues, weightedMaterials, setLabels, resultOrder]);
 
   const updateSetCount = (nextCount) => {
     setSetCount(nextCount);
@@ -445,6 +457,13 @@ function MainComponent() {
     updateMeasuredValue(setNumber, material, formatValue(calculated));
   };
 
+  const setWeighted = (setNumber, material, value) => {
+    setWeightedMaterials((current) => ({
+      ...current,
+      [setNumber]: { ...current[setNumber], [material]: value },
+    }));
+  };
+
   const toggleWeighted = (setNumber, material) => {
     setWeightedMaterials((current) => ({
       ...current,
@@ -475,6 +494,7 @@ function MainComponent() {
     setConcentrationSets(makeEmptySets(DEFAULT_SET_COUNT));
     setMeasuredValues(makeEmptySets(DEFAULT_SET_COUNT));
     setWeightedMaterials(makeEmptySets(DEFAULT_SET_COUNT));
+    setSetLabels({});
     setResults(null);
     setShowDetails(false);
     setErrorMessage("");
@@ -484,25 +504,169 @@ function MainComponent() {
   const resetDopants = () => {
     setSelectedDopants([]);
     setConcentrationSets(makeEmptySets(setCount));
+    setSetLabels({});
     setResults(null);
     setErrorMessage("");
   };
 
+  const applyImportedComposition = (state) => {
+    setSelectedDopants(state.elements);
+    setSetCount(state.setCount);
+    setConcentrationSets(normalizeSets(state.concentrationSets, state.setCount));
+    setSetLabels(state.setLabels);
+    setMeasuredValues(makeEmptySets(state.setCount));
+    setWeightedMaterials(makeEmptySets(state.setCount));
+    // Keep every imported digit editable: the input accepts concentrationDigits decimals.
+    if (state.decimals > decimalPlaces) setDecimalPlaces(Math.min(8, state.decimals));
+    setResults(null);
+    setErrorMessage("");
+  };
+
+  const setLabel = (setNumber) => {
+    const label = String(setLabels[setNumber] || "").trim();
+    return label && label !== String(setNumber) ? label : "";
+  };
+
+  const stockLinesBySet = React.useMemo(() => results
+    ? allStockLines(stockState.data, setNumbers.filter((setNumber) => results[setNumber]).map((setNumber) => ({
+      setNumber, masses: results[setNumber].masses,
+      experiment: { compound: compound.formula, concentrations: results[setNumber].concentrations },
+    })), MATERIALS, targetMol)
+    : {}, [results, stockState.data, setNumbers, compound.formula, targetMol]);
+
+  const budgets = React.useMemo(() => Object.fromEntries(Object.entries(stockLinesBySet).map(([setNumber, lines]) => [
+    setNumber, liquidBudget(targetMol, lines.map((line) => line.invalid ? NaN : line.actualUl)),
+  ])), [stockLinesBySet, targetMol]);
+
+  const tipPlan = React.useMemo(() => {
+    const lines = Object.values(stockLinesBySet).flat().filter((line) => !line.invalid && line.plan.pipette && line.actualUl > 0)
+      .map((line) => ({ setNumber: Number(line.key.split(":")[0]), key: line.stock.id, name: `${line.stock.name}（${line.material}）`, pipetteId: line.plan.pipette.id, totalUl: line.actualUl }));
+    const acid = Object.entries(budgets).filter(([, budget]) => !budget.unresolved && !budget.over)
+      .map(([setNumber, budget]) => ({ setNumber: Number(setNumber), maxUl: budget.remainingMl * 1000 }));
+    return buildTipPlan(lines, acid);
+  }, [stockLinesBySet, budgets]);
+
+  const unresolvedSets = Object.entries(budgets).filter(([, budget]) => budget.unresolved || budget.over).map(([setNumber]) => setNumber);
+
+  const portionFor = (line) => {
+    const group = tipPlan.groups.find((item) => item.kind === "stock" && item.id === `${line.stock?.id}|${line.plan.pipette?.id}`);
+    return group?.entries.find((entry) => `${entry.setNumber}` === line.key.split(":")[0])?.parts || null;
+  };
+
+  const setTitle = (setNumber) => `セット ${setNumber}${setLabel(setNumber) ? ` · ${setLabel(setNumber)}` : ""}`;
+  const compositionText = (setNumber) => selectedDopants.length
+    ? selectedDopants.map((element) => `${element} ${formatPercentage(concentrationSets[setNumber]?.[element] || 0)}%`).join(" / ")
+    : "純粋系";
+  const materialOrder = results ? Object.keys(results[setNumbers[0]]?.masses || {}) : [];
+
+  const notebookSnapshot = (setNumber) => {
+    const lines = stockLinesBySet[setNumber] || [];
+    const budget = budgets[setNumber];
+    return {
+      compound: compound.formula, targetMol, setNumber, sampleLabel: setLabel(setNumber),
+      concentrations: results[setNumber].concentrations,
+      materials: Object.entries(results[setNumber].masses).map(([material, calculated]) => {
+        const line = lines.find(item => item.material === material);
+        const doneId = weightedMaterials[setNumber]?.[material];
+        const record = line && stockState.data.records.find(r => r.id === doneId && r.signature === line.signature && r.actualUl === line.actualUl);
+        return { material, calculated, measured: line ? '' : measuredValues[setNumber]?.[material] || '', weighed: line ? Boolean(record) : Boolean(weightedMaterials[setNumber]?.[material]),
+          method: line ? 'ストック' : '粉末', stockId: line?.stock?.id || '', stockName: line?.stock?.name || '',
+          concentration: line?.stock ? concentration(line.stock) : null, actualUl: line && !line.invalid ? line.actualUl : null, confirmedAt: record?.at || '', error: line?.invalid ? '分取条件未確定' : '' };
+      }),
+      liquidBudget: { limitMl: budget.limitMl, usedMl: budget.unresolved ? null : budget.usedMl, remainingMl: budget.unresolved ? null : budget.remainingMl, unresolved: budget.unresolved, over: budget.over },
+    };
+  };
+
+  // label: "set" shows the set number (material order), "material" the reagent name (set order).
+  const renderResultRow = (setNumber, material, label) => {
+    const calculated = results[setNumber].masses[material];
+    const line = (stockLinesBySet[setNumber] || []).find(item => item.material === material);
+    const budget = budgets[setNumber];
+    const element = material === compound.hostOxide ? compound.hostElement : Object.keys(ALL_ADDITIVES).find(key => ALL_ADDITIVES[key] === material);
+    const share = element ? formatPercentage(results[setNumber].concentrations[element] ?? 0) : null;
+    return (
+      <div className="result-row" role="row" key={`${setNumber}:${material}`}>
+        {label === "set"
+          ? <strong className="material-name">{setTitle(setNumber)}{share !== null && material !== "V₂O₅" && <small className="row-share">{element} {share}%</small>}</strong>
+          : <strong className="material-name">{material}</strong>}
+        <span className="calculated-value">{formatValue(calculated)} g</span>
+        {element && <DeliverySelector material={material} element={element} setNumber={setNumber} />}
+        {line ? <StockDose line={line} budget={budget} targetMol={targetMol} setNumber={setNumber}
+          doneId={weightedMaterials[setNumber]?.[material]} onDoneChange={(value) => setWeighted(setNumber, material, value)}
+          portion={portionFor(line)} /> : <>
+        <div className="measured-field">
+          <span className="mobile-only-label">実測値</span>
+          <input
+            aria-label={`セット ${setNumber} ${material} 実測値`}
+            type="number"
+            min="0"
+            step={adjustmentStepNumber}
+            value={measuredValues[setNumber]?.[material] ?? ""}
+            placeholder={formatValue(calculated)}
+            onChange={(event) => updateMeasuredValue(setNumber, material, event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+                event.preventDefault();
+                adjustMeasuredValue(setNumber, material, event.key === "ArrowUp" ? 1 : -1);
+              }
+            }}
+          />
+          <button
+            type="button"
+            className="match-button"
+            onClick={() => matchCalculatedValue(setNumber, material, calculated)}
+          >
+            ぴったり
+          </button>
+        </div>
+        <div className="adjustment-field">
+          <span className="mobile-only-label">微調整</span>
+          <div className="fine-adjustment" aria-label="実測値を微調整">
+            <button type="button" aria-label={`${material}を減らす`} onClick={() => adjustMeasuredValue(setNumber, material, -1)}>−</button>
+            <input
+              aria-label="微調整幅（g）"
+              type="text"
+              inputMode="decimal"
+              value={adjustmentStep}
+              onChange={(event) => updateAdjustmentStep(event.target.value)}
+              onBlur={normalizeAdjustmentStep}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.currentTarget.blur();
+              }}
+            />
+            <button type="button" aria-label={`${material}を増やす`} onClick={() => adjustMeasuredValue(setNumber, material, 1)}>＋</button>
+          </div>
+          <label className="weighted-check">
+            <input
+              aria-label={`セット ${setNumber} ${material} 秤量済み`}
+              type="checkbox"
+              checked={Boolean(weightedMaterials[setNumber]?.[material])}
+              onChange={() => toggleWeighted(setNumber, material)}
+            />
+            <span>完了</span>
+          </label>
+        </div>
+        </>}
+      </div>
+    );
+  };
+
   const exportToCSV = () => {
     if (!results) return;
-    const rows = [["化合物", "セット", "材料", "計算値 (g)", "測定値 (g)", "秤量済み", "添加方法", "ストックID", "使用ストック", "金属濃度 (mol/L)", "理論分取 (µL)", "設定・分取 (µL)", "追加硝酸・理論 (mL)", "備考"]];
+    const rows = [["化合物", "セット", "試料ID", "材料", "計算値 (g)", "測定値 (g)", "秤量済み", "添加方法", "ストックID", "使用ストック", "金属濃度 (mol/L)", "理論分取 (µL)", "設定・分取 (µL)", "追加硝酸・理論 (mL)", "備考"]];
     setNumbers.forEach((setNumber) => {
-      const lines = setStockLines(stockState.data, results[setNumber].masses, MATERIALS, setNumber, targetMol, {compound:compound.formula,concentrations:results[setNumber].concentrations});
-      const budget = liquidBudget(targetMol, lines.map(line => line.invalid ? NaN : line.actualUl));
+      const lines = stockLinesBySet[setNumber] || [];
+      const budget = budgets[setNumber];
       Object.entries(results[setNumber].masses).forEach(([material, calculated]) => {
         const line = lines.find(item => item.material === material);
         rows.push([
           compound.formula,
           setNumber,
+          setLabel(setNumber),
           material,
           formatValue(calculated),
           line ? "" : measuredValues[setNumber]?.[material] || "",
-          line ? "使用履歴を参照" : weightedMaterials[setNumber]?.[material] ? "はい" : "いいえ",
+          line ? (weightedMaterials[setNumber]?.[material] ? "はい（使用履歴）" : "いいえ") : weightedMaterials[setNumber]?.[material] ? "はい" : "いいえ",
           line ? "ストック" : "粉末", line?.stock?.id || "", line?.stock?.name || "",
           line?.stock ? concentration(line.stock) : "", line?.plan?.idealUl ?? "",
           line && !line.invalid ? line.actualUl : "",
@@ -727,13 +891,20 @@ function MainComponent() {
                 <span className="host-balance-label">母体材料の酸化物 {compound.hostOxide}</span>
               </div>
 
+              <CompositionImport
+                allowedElements={Object.keys(ALL_ADDITIVES).filter((element) => element !== compound.hostElement)}
+                fallbackElements={selectedDopants}
+                hostElement={compound.hostElement}
+                onApply={applyImportedComposition}
+              />
+
               <div className="concentration-table" role="table" aria-label="添加濃度">
                 <div className="concentration-header" role="row">
                   <span>セット</span><span>濃度（%）</span><span>母体材料比率</span>
                 </div>
                 {setNumbers.map((setNumber) => (
                   <div className="concentration-row" role="row" key={setNumber}>
-                    <strong>{setNumber}</strong>
+                    <strong title={setLabel(setNumber) || undefined}>{setNumber}{setLabel(setNumber) && <small className="set-label">{setLabel(setNumber)}</small>}</strong>
                     <div className="concentration-inputs">
                       {selectedDopants.length === 0 ? (
                         <span className="empty-state">添加元素なし（純粋系）</span>
@@ -796,104 +967,61 @@ function MainComponent() {
               </div>
               <button type="button" className="secondary-button csv-button" onClick={exportToCSV}>CSV出力</button>
             </div>
-            <p className="adjustment-guide">微調整の中央の数値を変更すると、±ボタンと実測値の矢印キーの増減幅が変わります。</p>
-
-            <div className="result-set-list">
-              {setNumbers.map((setNumber) => {
-                const lines = setStockLines(stockState.data, results[setNumber].masses, MATERIALS, setNumber, targetMol, {compound:compound.formula,concentrations:results[setNumber].concentrations});
-                const budget = liquidBudget(targetMol, lines.map(line => line.invalid ? NaN : line.actualUl));
-                return (
-                <article className="result-set" key={setNumber}>
-                  <div className="result-set-title">
-                    <h3>セット {setNumber}</h3>
-                    <span>{selectedDopants.length ? selectedDopants.map((element) => `${element} ${formatPercentage(concentrationSets[setNumber]?.[element] || 0)}%`).join(" / ") : "純粋系"}</span>
-                  </div>
-                  <NotebookTransfer snapshot={{
-                    compound: compound.formula, targetMol, setNumber,
-                    concentrations: results[setNumber].concentrations,
-                    materials: Object.entries(results[setNumber].masses).map(([material, calculated]) => {
-                      const line = lines.find(item => item.material === material);
-                      const record = line && [...stockState.data.records].reverse().find(r => r.signature === line.signature && r.setNumber === setNumber && r.material === material && r.actualUl === line.actualUl);
-                      return { material, calculated, measured: line ? '' : measuredValues[setNumber]?.[material] || '', weighed: !line && Boolean(weightedMaterials[setNumber]?.[material]),
-                        method: line ? 'ストック' : '粉末', stockId: line?.stock?.id || '', stockName: line?.stock?.name || '',
-                        concentration: line?.stock ? concentration(line.stock) : null, actualUl: line && !line.invalid ? line.actualUl : null, confirmedAt: record?.at || '', error: line?.invalid ? '分取条件未確定' : '' };
-                    }),
-                    liquidBudget: { limitMl: budget.limitMl, usedMl: budget.unresolved ? null : budget.usedMl, remainingMl: budget.unresolved ? null : budget.remainingMl, unresolved: budget.unresolved, over: budget.over },
-                  }} />
-                  <div className="result-table" role="table" aria-label={`セット ${setNumber} の秤量結果`}>
-                    <div className="result-header" role="row">
-                      <span>試薬</span><span>計算値</span><span>実測値</span><span>秤量済み</span><span>微調整</span>
-                    </div>
-                    {Object.entries(results[setNumber].masses).map(([material, calculated]) => {
-                      const line = lines.find(item => item.material === material);
-                      const element = material === compound.hostOxide ? compound.hostElement : Object.keys(ALL_ADDITIVES).find(key => ALL_ADDITIVES[key] === material);
-                      return (
-                      <div className="result-row" role="row" key={material}>
-                        <strong className="material-name">{material}</strong>
-                        <span className="calculated-value">{formatValue(calculated)} g</span>
-                        {element && <DeliverySelector material={material} element={element} setNumber={setNumber} />}
-                        {line ? <StockDose line={line} budget={budget} targetMol={targetMol} setNumber={setNumber} /> : <>
-                        <div className="measured-field">
-                          <span className="mobile-only-label">実測値</span>
-                          <input
-                            aria-label={`セット ${setNumber} ${material} 実測値`}
-                            type="number"
-                            min="0"
-                            step={adjustmentStepNumber}
-                            value={measuredValues[setNumber]?.[material] ?? ""}
-                            placeholder={formatValue(calculated)}
-                            onChange={(event) => updateMeasuredValue(setNumber, material, event.target.value)}
-                            onKeyDown={(event) => {
-                              if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-                                event.preventDefault();
-                                adjustMeasuredValue(setNumber, material, event.key === "ArrowUp" ? 1 : -1);
-                              }
-                            }}
-                          />
-                          <button
-                            type="button"
-                            className="match-button"
-                            onClick={() => matchCalculatedValue(setNumber, material, calculated)}
-                          >
-                            ぴったり
-                          </button>
-                        </div>
-                        <div className="adjustment-field">
-                          <span className="mobile-only-label">微調整</span>
-                          <div className="fine-adjustment" aria-label="実測値を微調整">
-                            <button type="button" aria-label={`${material}を減らす`} onClick={() => adjustMeasuredValue(setNumber, material, -1)}>−</button>
-                            <input
-                              aria-label="微調整幅（g）"
-                              type="text"
-                              inputMode="decimal"
-                              value={adjustmentStep}
-                              onChange={(event) => updateAdjustmentStep(event.target.value)}
-                              onBlur={normalizeAdjustmentStep}
-                              onKeyDown={(event) => {
-                                if (event.key === "Enter") event.currentTarget.blur();
-                              }}
-                            />
-                            <button type="button" aria-label={`${material}を増やす`} onClick={() => adjustMeasuredValue(setNumber, material, 1)}>＋</button>
-                          </div>
-                          <label className="weighted-check">
-                            <input
-                              aria-label={`セット ${setNumber} ${material} 秤量済み`}
-                              type="checkbox"
-                              checked={Boolean(weightedMaterials[setNumber]?.[material])}
-                              onChange={() => toggleWeighted(setNumber, material)}
-                            />
-                            <span>完了</span>
-                          </label>
-                        </div>
-                        </>}
-                      </div>
-                    );})}
-                  </div>
-                  <StockBudget budget={budget} />
-                </article>
-              );})}
+            <div className="result-order" role="radiogroup" aria-label="結果の並び順">
+              <span>並び順</span>
+              <button type="button" role="radio" aria-checked={resultOrder === "material"} className={resultOrder === "material" ? "is-active" : ""} onClick={() => setResultOrder("material")}>試薬ごと</button>
+              <button type="button" role="radio" aria-checked={resultOrder === "set"} className={resultOrder === "set" ? "is-active" : ""} onClick={() => setResultOrder("set")}>セットごと</button>
             </div>
+            <p className="adjustment-guide">{resultOrder === "material" ? "同じ試薬をセット1から順に並べています。同じ匙・同じストックのまま続けて量り取れます。" : "セットごとに全試薬を並べています。"}微調整の中央の数値を変更すると、±ボタンと実測値の矢印キーの増減幅が変わります。</p>
 
+            <PipettePlan plan={tipPlan} setLabel={setLabel} unresolvedSets={unresolvedSets} />
+
+            {resultOrder === "material" ? (
+              <div className="result-set-list">
+                {materialOrder.map((material) => (
+                  <article className="result-set" key={material}>
+                    <div className="result-set-title">
+                      <h3>{material}</h3>
+                      <span>{setNumbers.length}セット</span>
+                    </div>
+                    <div className="result-table" role="table" aria-label={`${material} の秤量結果`}>
+                      {setNumbers.map((setNumber) => renderResultRow(setNumber, material, "set"))}
+                    </div>
+                  </article>
+                ))}
+                <article className="result-set">
+                  <div className="result-set-title">
+                    <h3>セットごとの液量・実験ノート</h3>
+                  </div>
+                  {setNumbers.map((setNumber) => (
+                    <section className="set-summary" key={setNumber} aria-label={`セット ${setNumber}`}>
+                      <div className="result-set-title">
+                        <h4>{setTitle(setNumber)}</h4>
+                        <span>{compositionText(setNumber)}</span>
+                      </div>
+                      <StockBudget budget={budgets[setNumber]} acid={tipPlan.acid[setNumber]} />
+                      <NotebookTransfer snapshot={notebookSnapshot(setNumber)} />
+                    </section>
+                  ))}
+                </article>
+              </div>
+            ) : (
+              <div className="result-set-list">
+                {setNumbers.map((setNumber) => (
+                  <article className="result-set" key={setNumber}>
+                    <div className="result-set-title">
+                      <h3>{setTitle(setNumber)}</h3>
+                      <span>{compositionText(setNumber)}</span>
+                    </div>
+                    <NotebookTransfer snapshot={notebookSnapshot(setNumber)} />
+                    <div className="result-table" role="table" aria-label={`セット ${setNumber} の秤量結果`}>
+                      {Object.keys(results[setNumber].masses).map((material) => renderResultRow(setNumber, material, "material"))}
+                    </div>
+                    <StockBudget budget={budgets[setNumber]} acid={tipPlan.acid[setNumber]} />
+                  </article>
+                ))}
+              </div>
+            )}
             <div className="reagent-section">
               <div>
                 <h3>必要な試薬量</h3>

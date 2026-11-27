@@ -1,11 +1,12 @@
 "use client";
 
 import React from "react";
-import { STOCK_OXIDES, PIPETTES, oxideById, stockMolarMass, stockDesign, targetDose, resolveStockForm, preparationError, preparationSummary, pretty, stockError, concentration, acidInfo, liquidBudget, acidDispensing, csvCell, downloadFile, validateBackup } from "../../lib/stocks.mjs";
+import { STOCK_OXIDES, PIPETTES, oxideById, stockMolarMass, stockDesign, targetDose, resolveStockForm, preparationError, preparationSummary, pretty, stockError, concentration, acidInfo, liquidBudget, csvCell, downloadFile, validateBackup } from "../../lib/stocks.mjs";
 import { nitricPreset, oxidePreset } from "../../lib/reagent-presets.mjs";
 import StockPreparationForm from "./StockPreparationForm";
 import { getDelivery, updateDelivery } from "../../lib/stock-delivery.mjs";
-export { stockLine, setStockLines } from "../../lib/stock-delivery.mjs";
+import { formatSetting } from "../../lib/pipette-plan.mjs";
+export { stockLine, setStockLines, allStockLines } from "../../lib/stock-delivery.mjs";
 
 const STORAGE="weighing_stocks_v1";
 const StockContext=React.createContext(null);
@@ -56,7 +57,10 @@ export function DeliverySelector({material,element,setNumber}) {
   </div>;
 }
 
-export function StockDose({line,budget,targetMol,setNumber}) {
+const portionText=(pipette,parts)=>parts.map(part=>`${formatSetting(pipette.id,part.settingUl)} × ${part.count}回`).join(" ＋ ");
+
+// doneId: id of the usage record created by this row's completion checkbox.
+export function StockDose({line,budget,targetMol,setNumber,doneId,onDoneChange,portion}) {
   const {data,setData,ready,storageError}=useStocks();
   const [notice,setNotice]=React.useState("");
   const {stock,plan,signature,key,draft,actualUl,requiredMol,material}=line;
@@ -64,12 +68,23 @@ export function StockDose({line,budget,targetMol,setNumber}) {
   const setVolume=value=>{setNotice("");setData(old=>({...old,drafts:{...old.drafts,[key]:{signature,value}}}));};
   const setPipette=value=>setData(old=>updateDelivery(old,material,setNumber,{pipette:value}));
   const actualMol=plan.concentration*actualUl/1e6;
-  const latest=[...data.records].reverse().find(r=>r.signature===signature && r.setNumber===setNumber && r.material===material && r.actualUl===actualUl);
-  const confirm=()=>{
-    if(line.invalid||budget.over||budget.unresolved||!ready||storageError)return;
+  const doneRecord=typeof doneId==="string" ? data.records.find(r=>r.id===doneId) : null;
+  const done=Boolean(doneRecord && doneRecord.signature===signature && doneRecord.actualUl===actualUl);
+  const stale=Boolean(doneRecord) && !done;
+  const blocked=line.invalid||budget.over||budget.unresolved||!ready||Boolean(storageError)||requiredMol===0;
+  const toggleDone=()=>{
+    setNotice("");
+    if(done||stale){
+      // Unchecking withdraws the record this checkbox created (e.g. a mis-click).
+      setData(old=>({...old,records:old.records.filter(r=>r.id!==doneId)}));
+      onDoneChange(false);
+      return;
+    }
+    if(blocked)return;
     if(data.records.length>=10000){setNotice("履歴上限10000件に達しました。JSONバックアップを保存してください。");return;}
-    setData(old=>({...old,records:[...old.records,{id:uid(),at:new Date().toISOString(),stock:{...stock},material,setNumber,targetMol:Number(targetMol),requiredMol,actualUl,actualMol,signature,experiment:line.experiment,limitMl:budget.limitMl,totalStockMl:budget.usedMl,additionalAcidMl:budget.remainingMl,pipette:plan.pipette?.id||null}]}));
-    setNotice("使用履歴に保存しました。同じ値で再度保存するときは次の実験として新しい記録になります。");
+    const id=uid();
+    setData(old=>({...old,records:[...old.records,{id,at:new Date().toISOString(),stock:{...stock},material,setNumber,targetMol:Number(targetMol),requiredMol,actualUl,actualMol,signature,experiment:line.experiment,limitMl:budget.limitMl,totalStockMl:budget.usedMl,additionalAcidMl:budget.remainingMl,pipette:plan.pipette?.id||null}]}));
+    onDoneChange(id);
   };
   return <div className="stock-dose">
     <div className="stock-dose-title"><strong>ストックから分取</strong><span>{stock ? `${stock.name} · ${oxideById(stock.oxideId)?.formula}` : "未選択"}</span></div>
@@ -88,22 +103,25 @@ export function StockDose({line,budget,targetMol,setNumber}) {
         <label>分取体積（µL）<input aria-label={`セット ${setNumber} ${material} 分取体積`} type="number" min={requiredMol===0?0:plan.pipette?.min} max={plan.pipette?.max} step={plan.pipette?.step||1} value={draft?.value??plan.settingUl} onChange={e=>setVolume(e.target.value)}/></label>
         <button type="button" className="secondary-button" onClick={()=>setVolume(String(plan.settingUl))}>設定値を使う</button>
       </div>
-      <p className="stock-caption">使用機器：{plan.pipette?.name||"分取不要"}。理論値を機器の刻みに丸めた設定値：{pretty(plan.settingUl)} µL。体積は実際に分取した値へ変更できます。</p>
+      <p className="stock-caption">使用機器：{plan.pipette ? `${plan.pipette.model}（${plan.pipette.name}）` : "分取不要"}{plan.auto&&plan.pipette ? "・同じストックの全セットで共通" : ""}。理論値を機器の刻みに丸めた設定値：{pretty(plan.settingUl)} µL。体積は実際に分取した値へ変更できます。</p>
+      {portion && !line.invalid && <p className="stock-delivered">目盛：{portionText(plan.pipette,portion)}（手順は下の「ピペットの使い方」）</p>}
       {line.invalid ? <p className="stock-warning">容量範囲・設定刻みに合う体積を入力してください。</p> : <p className="stock-delivered">添加金属量 {pretty(actualMol*1e6)} µmol · 目標との差 {pretty(requiredMol ? (actualMol/requiredMol-1)*100 : 0,4)}%</p>}
       <details className="stock-details"><summary>分取量の計算過程</summary>
         <p>金属濃度 = {pretty(concentration(stock)*1000)} mmol/L</p>
         <p>{pretty(requiredMol*1e6)} µmol ÷ {pretty(concentration(stock)*1000)} mmol/L × 1000 = {pretty(plan.idealUl,3)} µL</p>
         <p>設定値 {pretty(plan.settingUl)} µLでの目標との差：{pretty(plan.errorPercent,4)}%</p>
       </details>
-      <button type="button" className="primary-button stock-save-use" disabled={line.invalid||budget.over||budget.unresolved||!ready||Boolean(storageError)||requiredMol===0} onClick={confirm}>添加完了を履歴に保存</button>
-      {latest && <p className="stock-caption">同じ条件の保存記録：{new Date(latest.at).toLocaleString("ja-JP")}</p>}
+      <label className="weighted-check">
+        <input type="checkbox" aria-label={`セット ${setNumber} ${material} 添加完了`} checked={done} disabled={!done&&!stale&&blocked} onChange={toggleDone}/>
+        <span>完了{done ? `（使用履歴に記録：${new Date(doneRecord.at).toLocaleString("ja-JP")}）` : ""}</span>
+      </label>
+      {stale && <p className="stock-warning">完了にした後で分取条件が変わりました。チェックを外すと記録を取り消します。</p>}
       {notice && <p role="status" className="stock-success">{notice}</p>}
     </>}
   </div>;
 }
 
-export function StockBudget({budget}) {
-  const dispensing=acidDispensing(budget.remainingMl);
+export function StockBudget({budget,acid}) {
   return <div className={`stock-budget ${budget.over||budget.unresolved?"has-warning":""}`}>
     <div className="stock-dose-title"><h4>添加液量と追加硝酸</h4><span>液量管理（酸濃度は別途確認）</span></div>
     <dl className="stock-metrics">
@@ -114,8 +132,7 @@ export function StockBudget({budget}) {
     {budget.over && <p className="stock-warning" role="alert">上限を{pretty(-budget.remainingMl)} mL超えています。濃いストックまたは粉末への切替が必要です。</p>}
     {budget.unresolved && <p className="stock-warning" role="alert">ストック・溶解状態・分取体積を確認してください。追加硝酸量と添加完了は確定できません。</p>}
     {!budget.over&&!budget.unresolved && <>
-      {dispensing ? <p className="stock-caption">追加硝酸の設定例：{dispensing.parts.length ? dispensing.parts.map((p,i)=><React.Fragment key={i}>{i?" + ":""}{pretty(p.ul)} µL（{p.id==="micro"?"100–1000 µL機":"1–10 mL機"}）</React.Fragment>):"追加なし"}。添加液量の設定合計 {pretty(budget.usedMl+dispensing.totalMl)} mL（上限との差 {pretty(dispensing.differenceMl)} mL）。</p> : <p className="stock-warning">残り量は登録ピペットで設定できません。分取計画を見直してください。</p>}
-      {dispensing && dispensing.differenceMl>1e-9 && <p className="stock-warning">硝酸の刻みへの丸めで上限を超えます。この設定例では実行せず、体積配分を調整してください。</p>}
+      {acid && !acid.error ? <p className="stock-caption">追加硝酸：{acid.parts?.length ? `${acid.pipette.model}で ${portionText(acid.pipette,acid.parts)}（全セット同じピペット・チップ）` : "追加なし"}。添加液量の設定合計 {pretty(budget.usedMl+acid.totalUl/1000)} mL（上限との差 {pretty(acid.differenceUl/1000)} mL）。</p> : <p className="stock-warning">{acid?.error||"残り量は登録ピペットで設定できません。"}分取計画を見直してください。</p>}
     </>}
     <details className="stock-details"><summary>液量の計算条件</summary><p>上限 = 5 mL × 目標モル数 ÷ 0.004 mol。追加硝酸 = 上限 − 全ストックの分取体積合計。これは添加する液量の管理値で、混合後の実測体積や純HNO₃量ではありません。</p><p>希硝酸のストックを使うと、同じ液量でもHNO₃量・持ち込む水量が変わります。従来の濃硝酸レシピと同じ条件になるとはみなさず、使用する追加硝酸の濃度と全体の水量は実験レシピに従って確認してください。</p></details>
   </div>;
@@ -212,7 +229,7 @@ export function StockManager({acidTransfer}) {
     </section>
     <section className="stock-history"><h3>使用履歴 <span className="stock-count">{data.records.length}</span></h3>
       <button type="button" className="secondary-button" disabled={!data.records.length} onClick={()=>{const rows=[["日時","ストック","酸化物","セット","目標mol","必要金属mol","分取µL","添加金属mol","濃度mol/L","追加硝酸mL"],...data.records.map(r=>[r.at,r.stock.name,oxideById(r.stock.oxideId).formula,r.setNumber,r.targetMol,r.requiredMol,r.actualUl,r.actualMol,concentration(r.stock),r.additionalAcidMl])];downloadFile("stock-usage.csv","\uFEFF"+rows.map(row=>row.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8");}}>履歴CSV出力</button>
-      {!data.records.length&&<p className="stock-empty">結果画面の「添加完了を履歴に保存」で記録が追加されます。</p>}
+      {!data.records.length&&<p className="stock-empty">結果画面でストックの「完了」にチェックすると記録が追加されます。</p>}
       {[...data.records].reverse().slice(0,30).map(r=><div key={r.id} className="stock-history-row"><strong>{r.stock.name} · セット{r.setNumber}</strong><span>{pretty(r.actualUl)} µL · {new Date(r.at).toLocaleString("ja-JP")}</span><small>使用時濃度 {pretty(concentration(r.stock)*1000)} mmol/L · 目標 {pretty(r.targetMol)} mol</small></div>)}
       {data.records.length>30&&<p className="stock-caption">最新30件を表示しています。全履歴はJSON・CSVに含まれます。</p>}
     </section>
