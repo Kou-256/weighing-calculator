@@ -390,19 +390,19 @@ function MainComponent() {
     const masses = {};
     const concentrations = {};
 
-    // Preserve click order across rare-earth elements and Bi in every result consumer.
+    // Host oxide (Y₂O₃ / Gd₂O₃) and V₂O₅ come first; additives follow in click order.
+    const hostConcentration = 100 - substitutionTotal(setNumber);
+    concentrations[compound.hostElement] = hostConcentration;
+    concentrations.V = 100;
+    masses[compound.hostOxide] = (targetMetalMol * hostConcentration / 100 / 2) * MATERIALS[compound.hostOxide];
+    masses["V₂O₅"] = (targetMetalMol / 2) * MATERIALS["V₂O₅"];
+
     selectedDopants.forEach((element) => {
       const concentration = Number(concentrationSets[setNumber]?.[element] || 0);
       concentrations[element] = concentration;
       const material = ALL_ADDITIVES[element];
       masses[material] = (targetMetalMol * concentration / 100 / 2) * MATERIALS[material];
     });
-
-    const hostConcentration = 100 - substitutionTotal(setNumber);
-    concentrations[compound.hostElement] = hostConcentration;
-    concentrations.V = 100;
-    masses[compound.hostOxide] = (targetMetalMol * hostConcentration / 100 / 2) * MATERIALS[compound.hostOxide];
-    masses["V₂O₅"] = (targetMetalMol / 2) * MATERIALS["V₂O₅"];
     return { masses, concentrations };
   };
 
