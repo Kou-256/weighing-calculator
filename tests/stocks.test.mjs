@@ -35,7 +35,9 @@ test("pipette ranges and independent 1 / 10 uL increments",()=>{
   assert.ok(dosePlan(s,c*99/1e6).error);
   assert.equal(dosePlan(s,c*100/1e6).settingUl,100);
   assert.equal(dosePlan(s,c*1234/1e6).settingUl,1230);
-  assert.ok(dosePlan(s,c*10001/1e6).error);
+  // Above one pipette's maximum the volume is split into several aspirations.
+  assert.equal(dosePlan(s,c*10001/1e6).settingUl,10000);
+  assert.equal(dosePlan(s,c*1616/1e6,"micro").settingUl,1616);
   assert.equal(dosePlan(s,0).settingUl,0);
   assert.equal(validVolume(1234,{min:1000,max:10000,step:10}),false);
 });

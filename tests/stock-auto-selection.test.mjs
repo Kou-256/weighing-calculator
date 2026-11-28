@@ -56,7 +56,9 @@ test("manual powder, stock, pipette and legacy choices remain authoritative",()=
   assert.equal(plan(d)[0].stock.id,"manual");
   assert.equal(plan(d)[0].plan.pipette.id,"large");
   d=updateDelivery(d,"Eu₂O₃",1,{pipette:"micro"});
-  assert.equal(plan(d)[0].invalid,true);
+  // Large totals now use repeated aspirations of the explicitly chosen micro pipette.
+  assert.equal(plan(d)[0].invalid,false);
+  assert.equal(plan(d)[0].plan.pipette.id,"micro");
   d.delivery={"Eu₂O₃":{mode:"powder"}};
   assert.equal(plan(d).length,0);
   d=updateDelivery(d,"Eu₂O₃",1,{mode:"auto"});

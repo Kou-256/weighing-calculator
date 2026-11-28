@@ -61,7 +61,7 @@ export function createNote(name, snapshot = null, start = localDateTime(), host 
   return {
     id: crypto.randomUUID(), name, start, createdAt: new Date().toISOString(),
     host: noteHost({ host, snapshot }),
-    protocolVersion: NOTEBOOK_VERSION, sample: '', operator: '', composition: '', memo: '', snapshot,
+    protocolVersion: NOTEBOOK_VERSION, sample: String(snapshot?.sampleLabel || ''), operator: '', composition: '', memo: '', snapshot,
     steps: STEPS.map(step => ({ ...step, plannedStart: '', actualStart: '', actualEnd: '', done: false, memo: '', photos: [] })),
   };
 }

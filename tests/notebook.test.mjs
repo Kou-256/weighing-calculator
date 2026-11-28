@@ -2,6 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createNote, noteHost, schedule, validateNotebook, validDateTime } from '../src/lib/notebook.mjs';
 
+test('composition sample ID becomes the notebook sample ID without changing legacy notes', () => {
+  assert.equal(createNote('import', { sampleLabel: 'QA-001' }).sample, 'QA-001');
+  assert.equal(createNote('legacy').sample, '');
+});
+
 test('schedule crosses midnight, leaves unknown durations unresolved and resumes from actual end', () => {
   const note = createNote('試料A', null, '2026-11-03T18:00');
   note.steps[0].minutes = '30';

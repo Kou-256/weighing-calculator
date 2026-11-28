@@ -21,8 +21,8 @@ export const OXIDES = elements.map(([element, atomicMass]) => ({
 // Keep Y2O3 metadata for reading historical backups, not for new stock use.
 export const STOCK_OXIDES = OXIDES.filter(oxide => oxide.id !== "Y2O3");
 export const PIPETTES = [
-  {id:"micro",name:"100–1000 µL（1 µL刻み）",min:100,max:1000,step:1},
-  {id:"large",name:"1–10 mL（0.01 mL刻み）",min:1000,max:10000,step:10},
+  {id:"micro",model:"AUP-1000+",name:"100–1000 µL（1 µL刻み）",min:100,max:1000,step:1},
+  {id:"large",model:"AUP-10000+",name:"1–10 mL（0.01 mL刻み）",min:1000,max:10000,step:10},
 ];
 export const oxideById = id => OXIDES.find(x=>x.id===id);
 export const stockMolarMass = stock => stock.productMolarMass!=="" && stock.productMolarMass!=null ? Number(stock.productMolarMass) : oxideById(stock.oxideId)?.molarMass;
@@ -208,8 +208,9 @@ export function dosePlan(stock, requiredMol, pipetteId="auto") {
   if(requiredMol===0) return {idealUl:0,settingUl:0,deliveredMol:0,errorPercent:0,pipette:null,concentration:c};
   if(stock.archived) return {error:"このストックは使用停止中です。"};
   if(stock.status!=="clear") return {error:stock.status==="precipitate" ? "白濁・沈殿あり：均一な濃度を前提とする分取は確定できません。" : "全量溶解・残渣なしの確認が必要です。"};
-  const pipette=pipetteId==="auto" ? PIPETTES.find(p=>idealUl>=p.min-1e-9&&idealUl<=p.max+1e-9) : PIPETTES.find(p=>p.id===pipetteId);
-  if(!pipette || idealUl<pipette.min-1e-9 || idealUl>pipette.max+1e-9) return {idealUl,concentration:c,error:idealUl<100 ? "100 µL未満です。希釈ストックまたは別濃度の登録を検討してください。" : "選択したピペットの範囲外です。濃度またはピペットを変更してください。"};
+  // Volumes above a pipette's maximum are delivered in several aspirations.
+  const pipette=pipetteId==="auto" ? (idealUl<1000-1e-9 ? PIPETTES[0] : PIPETTES[1]) : PIPETTES.find(p=>p.id===pipetteId);
+  if(!pipette || idealUl<pipette.min-1e-9) return {idealUl,concentration:c,error:idealUl<100 ? "100 µL未満です。希釈ストックまたは別濃度の登録を検討してください。" : "選択したピペットの範囲外です。濃度またはピペットを変更してください。"};
   const settingUl=Math.round(idealUl/pipette.step)*pipette.step;
   const deliveredMol=c*settingUl/1e6;
   return {idealUl,settingUl,deliveredMol,errorPercent:(deliveredMol/requiredMol-1)*100,pipette,concentration:c};
