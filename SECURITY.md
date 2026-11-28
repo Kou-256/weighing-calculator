@@ -1,5 +1,12 @@
 # Dependency security maintenance
 
+## 2026-11-28 update
+
+- Next.js: 15.5.28 → 15.5.29, a patch release on the existing series.
+- Addresses the newly reported advisories [SVG image rejection bypass](https://github.com/advisories/GHSA-7qx7-33qx-rqx2), [Edge runtime cookie exposure](https://github.com/advisories/GHSA-f3mh-rxg3-f5g2), and [forwarded-response injection](https://github.com/advisories/GHSA-pc58-hwjq-p385). This is a dependency update, not evidence that the app was exploitable or compromised.
+- `npm audit --json`: zero reported vulnerabilities in the full dependency tree on this date. Tailwind CSS 4 is already present in the current codebase; the development-tool findings in the October entry below are historical, not the current audit result.
+- Existing stock schema/localStorage keys, recorded stock-use history, and notebook data remain unchanged. Stock favorites are optional boolean metadata in the existing schema.
+
 ## 2026-10-22 update
 
 - Next.js: 15.5.20 → 15.5.28 (stay on the existing major/minor series).

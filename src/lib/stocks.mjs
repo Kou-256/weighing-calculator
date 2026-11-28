@@ -264,6 +264,7 @@ export function validateBackup(data) {
   if(!data || data.schema!==1 || !Array.isArray(data.stocks)||!Array.isArray(data.records)||data.stocks.length>500||data.records.length>10000) throw new Error("対応するストック台帳JSONではありません。");
   const ids=new Set();
   for(const stock of data.stocks) {
+    if (stock.favorite != null && typeof stock.favorite !== "boolean") throw new Error("お気に入りの設定が不正です。");
     if(typeof stock.id!=="string"||stock.id.length>100||ids.has(stock.id)||stockError(stock)) throw new Error("台帳の酸化物・数値・IDに不正な値があります。");
     ids.add(stock.id);
     for(const key of ["notes","date","lot","container","operator","manufacturer","productCode","productSource","productGrade","productCas","productShape","productSpecificGravity","productMeltingPoint","catalogMolarMass","labelMolarMass","acidName","acidProduct"]) if(stock[key]!=null && (typeof stock[key]!=="string"||stock[key].length>4000)) throw new Error("台帳の記録項目が不正です。");

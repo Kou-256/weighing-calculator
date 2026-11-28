@@ -47,7 +47,7 @@ test("pipette selection and actual aliquot drafts are isolated per set",()=>{
 });
 
 test("set calculations and acid budgets use only that set's selected stocks",()=>{
-  const d=updateDelivery(data(),"Eu₂O₃",2,{mode:"stock",stockId:eu.id});
+  const d=updateDelivery(updateDelivery(data(),"Eu₂O₃",1,{mode:"powder"}),"Eu₂O₃",2,{mode:"stock",stockId:eu.id});
   const masses={"V₂O₅":.36376,"Y₂O₃":.4517,"Eu₂O₃":351.918*4e-7/2};
   const materials={"V₂O₅":181.88,"Y₂O₃":225.8982,"Eu₂O₃":351.918};
   const powder=setStockLines(d,masses,materials,1,.004);

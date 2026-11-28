@@ -4,7 +4,7 @@ import React from "react";
 import { STOCK_OXIDES, PIPETTES, oxideById, stockMolarMass, stockDesign, targetDose, resolveStockForm, preparationError, preparationSummary, pretty, stockError, concentration, acidInfo, liquidBudget, acidDispensing, csvCell, downloadFile, validateBackup } from "../../lib/stocks.mjs";
 import { nitricPreset, oxidePreset } from "../../lib/reagent-presets.mjs";
 import StockPreparationForm from "./StockPreparationForm";
-import { getDelivery, updateDelivery } from "../../lib/stock-delivery.mjs";
+import { getDelivery, updateDelivery, preferredStocks } from "../../lib/stock-delivery.mjs";
 export { stockLine, setStockLines } from "../../lib/stock-delivery.mjs";
 
 const STORAGE="weighing_stocks_v1";
@@ -34,25 +34,31 @@ export function StockProvider({children}) {
 }
 export const useStocks=()=>React.useContext(StockContext);
 
-export function DeliverySelector({material,element,setNumber}) {
+export function DeliverySelector({material,element,setNumber,line}) {
   const {data,setData}=useStocks();
   if(element === "Y") return null;
-  const selected=getDelivery(data,material,setNumber);
-  const matching=data.stocks.filter(s=>oxideById(s.oxideId)?.element===element&&!s.archived);
+  const stored=getDelivery(data,material,setNumber);
+  const automatic=!stored.mode||stored.mode==="auto";
+  const selected=line?.selection||stored;
+  const matching=preferredStocks(data,element);
   const update=(patch)=>setData(old=>updateDelivery(old,material,setNumber,patch));
   return <div className="delivery-selector">
     <label>添加方法
-      <select aria-label={`セット ${setNumber} ${material} 添加方法`} value={selected.mode||"powder"} onChange={e=>update({mode:e.target.value})}>
+      <select aria-label={`セット ${setNumber} ${material} 添加方法`} value={line?"stock":selected.mode==="stock"?"stock":"powder"} onChange={e=>update({mode:e.target.value,stockId:line?.stock?.id||selected.stockId||matching.find(s=>s.status==="clear")?.id||matching[0]?.id||"",automatic:false})}>
         <option value="powder">粉末を秤量</option><option value="stock">ストックから分取</option>
       </select>
     </label>
-    {selected.mode==="stock" && <label>使用ストック
-      <select aria-label={`セット ${setNumber} ${material} 使用ストック`} value={selected.stockId||""} onChange={e=>update({stockId:e.target.value})}>
+    {(line||selected.mode==="stock") && <label>使用ストック
+      <select aria-label={`セット ${setNumber} ${material} 使用ストック`} value={line?.stock?.id||selected.stockId||""} onChange={e=>update({mode:"stock",stockId:e.target.value,automatic:false})}>
         <option value="">選択してください</option>
-        {matching.map(s=><option key={s.id} value={s.id}>{s.name} · {pretty(concentration(s)*1000)} mmol/L</option>)}
+        {matching.map(s=><option key={s.id} value={s.id}>{s.favorite?"★ ":""}{s.name} · {pretty(concentration(s)*1000)} mmol/L{s.status!=="clear"?"（溶解状態要確認）":""}</option>)}
       </select>
     </label>}
     {selected.mode==="stock" && !matching.length && <p className="stock-warning">「ストック溶液」で{element}の台帳を登録してください。</p>}
+    <div className="delivery-preference">
+      <span className="stock-caption">{automatic ? line ? "自動選択：お気に入り・使用回数を優先（容量と合計液量を確認済み）" : "自動選択：使用可能なストック・ピペット容量・合計液量の条件を満たさないため粉末" : "手動選択を保持しています。"}</span>
+      {!automatic&&<button type="button" className="text-button" aria-label={`セット ${setNumber} ${material} 自動選択に戻す`} onClick={()=>update({mode:"auto",stockId:"",pipette:"auto",automatic:true})}>自動選択に戻す</button>}
+    </div>
   </div>;
 }
 
@@ -60,9 +66,9 @@ export function StockDose({line,budget,targetMol,setNumber}) {
   const {data,setData,ready,storageError}=useStocks();
   const [notice,setNotice]=React.useState("");
   const {stock,plan,signature,key,draft,actualUl,requiredMol,material}=line;
-  const selection=getDelivery(data,material,setNumber);
-  const setVolume=value=>{setNotice("");setData(old=>({...old,drafts:{...old.drafts,[key]:{signature,value}}}));};
-  const setPipette=value=>setData(old=>updateDelivery(old,material,setNumber,{pipette:value}));
+  const selection=line.selection;
+  const setVolume=value=>{setNotice("");setData(old=>({...updateDelivery(old,material,setNumber,{mode:"stock",stockId:stock?.id,pipette:selection.pipette||"auto",automatic:false}),drafts:{...old.drafts,[key]:{signature,value}}}));};
+  const setPipette=value=>setData(old=>updateDelivery(old,material,setNumber,{mode:"stock",stockId:stock?.id,pipette:value,automatic:false}));
   const actualMol=plan.concentration*actualUl/1e6;
   const latest=[...data.records].reverse().find(r=>r.signature===signature && r.setNumber===setNumber && r.material===material && r.actualUl===actualUl);
   const confirm=()=>{
@@ -72,17 +78,17 @@ export function StockDose({line,budget,targetMol,setNumber}) {
     setNotice("使用履歴に保存しました。同じ値で再度保存するときは次の実験として新しい記録になります。");
   };
   return <div className="stock-dose">
+    <label className="stock-field">{material}の使用ピペット
+      <select aria-label={`セット ${setNumber} ${material} ピペット`} value={selection.pipette||"auto"} onChange={e=>setPipette(e.target.value)}>
+        <option value="auto">自動：{plan.pipette?.name||(requiredMol===0?"分取不要":"使用可能な機器なし")}</option>{PIPETTES.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+      </select>
+    </label>
     <div className="stock-dose-title"><strong>ストックから分取</strong><span>{stock ? `${stock.name} · ${oxideById(stock.oxideId)?.formula}` : "未選択"}</span></div>
     {stock && <p className="stock-caption">上段のg値は{material}換算の必要量です。使用ストックの原料は{oxideById(stock.oxideId)?.formula}で、金属の物質量を基準に分取量を計算します。</p>}
     {plan.idealUl!==undefined && <dl className="stock-metrics">
       <div><dt>理論分取量</dt><dd>{pretty(plan.idealUl,3)} µL</dd></div>
       <div><dt>必要金属量</dt><dd>{pretty(requiredMol*1e6)} µmol</dd></div>
     </dl>}
-    <label className="stock-field">使用ピペット
-      <select aria-label={`セット ${setNumber} ${material} ピペット`} value={selection.pipette||"auto"} onChange={e=>setPipette(e.target.value)}>
-        <option value="auto">容量範囲から自動選択</option>{PIPETTES.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
-      </select>
-    </label>
     {plan.error ? <p className="stock-warning" role="alert">{plan.error}</p> : <>
       <div className="stock-volume-control">
         <label>分取体積（µL）<input aria-label={`セット ${setNumber} ${material} 分取体積`} type="number" min={requiredMol===0?0:plan.pipette?.min} max={plan.pipette?.max} step={plan.pipette?.step||1} value={draft?.value??plan.settingUl} onChange={e=>setVolume(e.target.value)}/></label>
@@ -136,7 +142,7 @@ export function StockManager({acidTransfer}) {
   const [testId,setTestId]=React.useState("");
   const [testUl,setTestUl]=React.useState("100");
   const fileRef=React.useRef(null);
-  const availableStocks=data.stocks.filter(s=>s.oxideId!=="Y2O3");
+  const availableStocks=data.stocks.filter(s=>s.oxideId!=="Y2O3").toSorted((a,b)=>Number(b.favorite===true)-Number(a.favorite===true));
   const design=form.designMode==="target"?stockDesign(form):null;
   const target=targetDose({...form,name:form.name.trim()||"調製中"},form.designMol,form.designPercent);
   const formError=stockError(form) || design?.error || (form.designMode==="target"?target.error:"");
@@ -175,7 +181,7 @@ export function StockManager({acidTransfer}) {
       <button type="button" className="secondary-button" onClick={()=>fileRef.current?.click()}>JSONを読み込む</button>
       <input type="file" accept=".json,application/json" ref={fileRef} hidden onChange={importBackup}/>
     </div>
-    <p className="stock-caption">このブラウザ内に保存します。端末間の自動同期はありません。通常の入力リセットでは台帳・使用履歴を消しません。</p>
+    <p className="stock-caption">このブラウザ内に保存します。お気に入りは台帳の★で登録・解除できます。組成計算では使用可能なものをお気に入り・使用回数の順で自動選択します。端末間の自動同期はありません。通常の入力リセットでは台帳・使用履歴を消しません。</p>
     {storageError&&<p className="stock-warning" role="alert">{storageError}</p>}
     {problem&&<p className="stock-warning" role="alert">{problem}</p>}
     {message&&<p className="stock-success" role="status">{message}</p>}
@@ -198,7 +204,7 @@ export function StockManager({acidTransfer}) {
     <div className="stock-ledger"><h3>登録したストック <span className="stock-count">{availableStocks.length}</span></h3>
       {!availableStocks.length&&<p className="stock-empty">まだストックがありません。実秤量値と最終定容体積から登録してください。</p>}
       {availableStocks.map(s=><article key={s.id} className={`stock-card ${s.archived?"is-archived":""}`}>
-        <div className="stock-dose-title"><h4>{s.name}</h4><span>{oxideById(s.oxideId).formula}</span></div>
+        <div className="stock-dose-title"><h4>{s.name}</h4><span>{oxideById(s.oxideId).formula}</span><button type="button" className="text-button stock-favorite" aria-pressed={s.favorite===true} aria-label={`${s.name} お気に入り`} onClick={()=>setData(old=>({...old,stocks:old.stocks.map(item=>item.id===s.id?{...item,favorite:!item.favorite}:item)}))}>{s.favorite?"★ お気に入り":"☆ よく使うものに登録"}</button></div>
         <p className="stock-card-concentration">{pretty(concentration(s)*1000)} <small>mmol/L（金属基準）</small></p>
         <p className="stock-caption">{s.massG} g → {s.finalMl} mL · {s.date||"日付未登録"} · {s.purity?`酸化物含量${s.purity}%`:"純度補正なし"}</p>
         {s.preparationPlan&&<p className="stock-caption">登録時の初期硝酸投入計画：{s.preparationPlan.initialMl===null||s.preparationPlan.initialMl==null?"未確定":`${pretty(s.preparationPlan.initialMl)} mL（${s.preparationPlan.acidSource==="factor"?"指定倍率から算出":"ユーザー指定"}）`}。実際の投入記録とは別に保持します。</p>}

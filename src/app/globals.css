@@ -1024,6 +1024,10 @@ h3 { font-weight: 600; }
 .delivery-selector { grid-column: 1/-1; display: grid; gap: 10px; grid-template-columns: repeat(2,minmax(0,1fr)); }
 .delivery-selector label { display: grid; gap: 5px; font-size: .76rem; color: var(--muted); font-weight: 500; }
 .delivery-selector .stock-warning { grid-column: 1/-1; }
+.material-delivery { grid-column: 1/-1; min-width: 0; display: grid; gap: 12px; }
+.delivery-preference { grid-column: 1/-1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.stock-favorite { min-height: 44px; }
+.stock-favorite[aria-pressed="true"] { color: var(--accent); }
 .stock-dose { grid-column: 1/-1; display: grid; gap: 12px; padding-top: 5px; }
 .stock-volume-control { display: grid; grid-template-columns: minmax(100px,1fr) auto; gap: 10px; align-items: end; }
 .stock-volume-control label { display: grid; gap: 6px; font-size: .8rem; font-weight: 500; }

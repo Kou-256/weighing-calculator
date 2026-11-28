@@ -13,7 +13,7 @@
     "@internationalized/date": "^3.12.4",
     "@remixicon/react": "^4.9.0",
     "@tailwindcss/postcss": "^4.3.4",
-    "next": "15.5.28",
+    "next": "15.5.29",
     "react": "19.1.10",
     "react-aria-components": "^1.22.1",
     "react-dom": "19.1.10",
