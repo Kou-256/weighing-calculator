@@ -110,7 +110,7 @@ export function StockDose({line,budget,targetMol,setNumber,doneId,onDoneChange,p
         <button type="button" className="secondary-button" onClick={()=>setVolume(String(plan.settingUl))}>設定値を使う</button>
       </div>
       <p className="stock-caption">使用機器：{plan.pipette ? `${plan.pipette.model}（${plan.pipette.name}）` : "分取不要"}{plan.auto&&plan.pipette ? "・同じストックの全セットで共通" : ""}。理論値を機器の刻みに丸めた設定値：{pretty(plan.settingUl)} µL。体積は実際に分取した値へ変更できます。</p>
-      {portion && !line.invalid && <p className="stock-delivered">目盛：{portionText(plan.pipette,portion)}（手順は下の「ピペットの使い方」）</p>}
+      {portion && !line.invalid && <p className="stock-delivered">目盛：{portionText(plan.pipette,portion)}（合わせる数字のイラストは、このセットの枠のすぐ下に表示）</p>}
       {line.invalid ? <p className="stock-warning">容量範囲・設定刻みに合う体積を入力してください。</p> : <p className="stock-delivered">添加金属量 {pretty(actualMol*1e6)} µmol · 目標との差 {pretty(requiredMol ? (actualMol/requiredMol-1)*100 : 0,4)}%</p>}
       <details className="stock-details"><summary>分取量の計算過程</summary>
         <p>金属濃度 = {pretty(concentration(stock)*1000)} mmol/L</p>

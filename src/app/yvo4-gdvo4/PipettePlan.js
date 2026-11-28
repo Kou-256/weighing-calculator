@@ -40,7 +40,7 @@ function PipetteBadge({ pipette }) {
 
 const setText = (item, setLabel) => `セット${item.setNumber}${setLabel(item.setNumber) ? `（${setLabel(item.setNumber)}）` : ""}`;
 
-export default function PipettePlan({ plan, setLabel, unresolvedSets = [], showGuide = true, title = "ピペットの使い方（チップ節約）" }) {
+export default function PipettePlan({ plan, setLabel, unresolvedSets = [], showGuide = true, perSet = false, title = "ピペットの使い方（チップ節約）" }) {
   const titleId = React.useId();
   if (!plan.groups.length) return null;
   const usedModels = [...new Set(plan.groups.map((group) => group.pipette.id))];
@@ -48,7 +48,7 @@ export default function PipettePlan({ plan, setLabel, unresolvedSets = [], showG
     <section className="pipette-plan" aria-labelledby={titleId}>
       <div className="stock-dose-title">
         <h3 id={titleId}>{title}</h3>
-        <span>チップ {plan.tips} 本{plan.naiveTips > plan.tips ? `（セットごとに交換すると ${plan.naiveTips} 本）` : ""}</span>
+        <span>{perSet ? "同じ溶液で共用：" : ""}チップ {plan.tips} 本{plan.naiveTips > plan.tips ? `（セットごとに交換すると ${plan.naiveTips} 本）` : ""}</span>
       </div>
       {showGuide && <p className="stock-caption">同じ溶液は1本のピペット・1本のチップで、全セット分を続けて入れます。1 mL未満が1つでもある溶液は、1 mLを超える分も AUP-1000+ で複数回に分けて入れ、ピペットとチップを増やしません。目盛は大きい値から小さい値の順に合わせます（減らす方向は直接合わせられます。増やすときは一度半回転越えてから戻します）。</p>}
       {showGuide && <div className="pipette-legend">
@@ -70,7 +70,7 @@ export default function PipettePlan({ plan, setLabel, unresolvedSets = [], showG
               <strong><span className="pipette-step-number">{groupIndex + 1}</span>{group.name}</strong>
               <PipetteBadge pipette={group.pipette} />
             </div>
-            <p className="stock-caption">新しいチップを1本付け、以下を順に行います。{group.common ? `全セットを ${formatSetting(group.pipette.id, group.common)} のまま回数で調整します。` : ""}</p>
+            <p className="stock-caption">同じ溶液には同じチップを使い、以下の数字に合わせて分取します。{group.common ? `目盛は ${formatSetting(group.pipette.id, group.common)} のまま回数で調整します。` : ""}</p>
             <ol className="pipette-operations">
               {group.operations.map((operation) => (
                 <li key={operation.settingUl} className="pipette-operation">
@@ -86,7 +86,7 @@ export default function PipettePlan({ plan, setLabel, unresolvedSets = [], showG
                 </li>
               ))}
             </ol>
-            <p className="stock-caption">終わったらチップを捨てます（{group.aspirations}回分注）。</p>
+            <p className="stock-caption">{perSet ? `このセットは${group.aspirations}回分注。同じ溶液の次のセットへは、汚染がなければ同じチップで続けます。` : `終わったらチップを捨てます（${group.aspirations}回分注）。`}</p>
           </li>
         ))}
       </ol>

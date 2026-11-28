@@ -589,6 +589,7 @@ function MainComponent() {
     const element = material === compound.hostOxide ? compound.hostElement : Object.keys(ALL_ADDITIVES).find(key => ALL_ADDITIVES[key] === material);
     const share = element ? formatPercentage(results[setNumber].concentrations[element] ?? 0) : null;
     return (
+      <React.Fragment key={`${setNumber}:${material}`}>
       <div className="result-row" role="row" key={`${setNumber}:${material}`}>
         {label === "set"
           ? <strong className="material-name">{setTitle(setNumber)}{share !== null && material !== "V₂O₅" && <small className="row-share">{element} {share}%</small>}</strong>
@@ -599,7 +600,6 @@ function MainComponent() {
           {line && <StockDose line={line} budget={budget} targetMol={targetMol} setNumber={setNumber}
           doneId={weightedMaterials[setNumber]?.[material]} onDoneChange={(value) => setWeighted(setNumber, material, value)}
           portion={portionFor(line)} />}
-          {line && resultOrder === "set" && <PipettePlan plan={materialTipPlan(tipPlan, material, setNumber)} setLabel={setLabel} showGuide={false} title={`${material}のピペット目盛`} />}
         </div>}
         {!line && <>
         <div className="measured-field">
@@ -656,6 +656,8 @@ function MainComponent() {
         </div>
         </>}
       </div>
+      {line && <PipettePlan plan={materialTipPlan(tipPlan, material, setNumber)} setLabel={setLabel} showGuide={false} perSet title={`セット ${setNumber} ${material}のピペット目盛`} />}
+      </React.Fragment>
     );
   };
 
@@ -999,7 +1001,6 @@ function MainComponent() {
                       {setNumbers.map((setNumber) => renderResultRow(setNumber, material, "set"))}
                     </div>
                   </article>
-                  <PipettePlan plan={materialTipPlan(tipPlan, material)} setLabel={setLabel} showGuide={false} title={`${material}のピペット目盛`} />
                   </div>
                 ))}
                 <article className="result-set">
