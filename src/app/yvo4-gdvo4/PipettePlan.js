@@ -40,17 +40,18 @@ function PipetteBadge({ pipette }) {
 
 const setText = (item, setLabel) => `セット${item.setNumber}${setLabel(item.setNumber) ? `（${setLabel(item.setNumber)}）` : ""}`;
 
-export default function PipettePlan({ plan, setLabel, unresolvedSets }) {
+export default function PipettePlan({ plan, setLabel, unresolvedSets = [], showGuide = true, title = "ピペットの使い方（チップ節約）" }) {
+  const titleId = React.useId();
   if (!plan.groups.length) return null;
   const usedModels = [...new Set(plan.groups.map((group) => group.pipette.id))];
   return (
-    <section className="pipette-plan" aria-labelledby="pipette-plan-title">
+    <section className="pipette-plan" aria-labelledby={titleId}>
       <div className="stock-dose-title">
-        <h3 id="pipette-plan-title">ピペットの使い方（チップ節約）</h3>
+        <h3 id={titleId}>{title}</h3>
         <span>チップ {plan.tips} 本{plan.naiveTips > plan.tips ? `（セットごとに交換すると ${plan.naiveTips} 本）` : ""}</span>
       </div>
-      <p className="stock-caption">同じ溶液は1本のピペット・1本のチップで、全セット分を続けて入れます。1 mL未満が1つでもある溶液は、1 mLを超える分も AUP-1000+ で複数回に分けて入れ、ピペットとチップを増やしません。目盛は大きい値から小さい値の順に合わせます（減らす方向は直接合わせられます。増やすときは一度半回転越えてから戻します）。</p>
-      <div className="pipette-legend">
+      {showGuide && <p className="stock-caption">同じ溶液は1本のピペット・1本のチップで、全セット分を続けて入れます。1 mL未満が1つでもある溶液は、1 mLを超える分も AUP-1000+ で複数回に分けて入れ、ピペットとチップを増やしません。目盛は大きい値から小さい値の順に合わせます（減らす方向は直接合わせられます。増やすときは一度半回転越えてから戻します）。</p>}
+      {showGuide && <div className="pipette-legend">
         {usedModels.map((id) => (
           <div key={id} className="pipette-legend-item">
             <PipetteCounter pipetteId={id} settingUl={id === "large" ? 2500 : 500} size={0.8} />
@@ -61,7 +62,7 @@ export default function PipettePlan({ plan, setLabel, unresolvedSets }) {
             </div>
           </div>
         ))}
-      </div>
+      </div>}
       <ol className="pipette-groups">
         {plan.groups.map((group, groupIndex) => (
           <li key={group.id} className="pipette-group">

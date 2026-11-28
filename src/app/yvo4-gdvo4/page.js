@@ -10,7 +10,7 @@ import { StockProvider, useStocks, StockManager, DeliverySelector, StockDose, St
 import CompositionImport from "./CompositionImport";
 import { RESULT_ORDER_VERSION, restoreResultOrder } from "../../lib/result-order.mjs";
 import PipettePlan from "./PipettePlan";
-import { buildTipPlan } from "../../lib/pipette-plan.mjs";
+import { buildTipPlan, materialTipPlan } from "../../lib/pipette-plan.mjs";
 import { csvCell, downloadFile, concentration } from "../../lib/stocks.mjs";
 import AcidDilutionCalculator from "./AcidDilutionCalculator";
 import { DEFAULT_CONCENTRATION_STEP, validConcentrationStep, concentrationPrecision, shiftConcentration } from "../../lib/concentration-step.mjs";
@@ -542,13 +542,15 @@ function MainComponent() {
 
   const tipPlan = React.useMemo(() => {
     const lines = Object.values(stockLinesBySet).flat().filter((line) => !line.invalid && line.plan.pipette && line.actualUl > 0)
-      .map((line) => ({ setNumber: Number(line.key.split(":")[0]), key: line.stock.id, name: `${line.stock.name}（${line.material}）`, pipetteId: line.plan.pipette.id, totalUl: line.actualUl }));
+      .map((line) => ({ setNumber: Number(line.key.split(":")[0]), key: line.stock.id, material: line.material, name: `${line.stock.name}（${line.material}）`, pipetteId: line.plan.pipette.id, totalUl: line.actualUl }));
     const acid = Object.entries(budgets).filter(([, budget]) => !budget.unresolved && !budget.over)
       .map(([setNumber, budget]) => ({ setNumber: Number(setNumber), maxUl: budget.remainingMl * 1000 }));
     return buildTipPlan(lines, acid);
   }, [stockLinesBySet, budgets]);
 
   const unresolvedSets = Object.entries(budgets).filter(([, budget]) => budget.unresolved || budget.over).map(([setNumber]) => setNumber);
+  const acidGroups = tipPlan.groups.filter(group => group.kind === "acid");
+  const acidPlan = { ...tipPlan, groups: acidGroups, tips: acidGroups.length, naiveTips: acidGroups.reduce((sum, group) => sum + group.entries.length, 0) };
 
   const portionFor = (line) => {
     const group = tipPlan.groups.find((item) => item.kind === "stock" && item.id === `${line.stock?.id}|${line.plan.pipette?.id}`);
@@ -597,6 +599,7 @@ function MainComponent() {
           {line && <StockDose line={line} budget={budget} targetMol={targetMol} setNumber={setNumber}
           doneId={weightedMaterials[setNumber]?.[material]} onDoneChange={(value) => setWeighted(setNumber, material, value)}
           portion={portionFor(line)} />}
+          {line && resultOrder === "set" && <PipettePlan plan={materialTipPlan(tipPlan, material, setNumber)} setLabel={setLabel} showGuide={false} title={`${material}のピペット目盛`} />}
         </div>}
         {!line && <>
         <div className="measured-field">
@@ -981,11 +984,12 @@ function MainComponent() {
             </div>
             <p className="adjustment-guide">{resultOrder === "material" ? "同じ試薬をセット1から順に並べています。同じ匙・同じストックのまま続けて量り取れます。" : "セットごとに全試薬を並べています。"}微調整の中央の数値を変更すると、±ボタンと実測値の矢印キーの増減幅が変わります。</p>
 
-            <PipettePlan plan={tipPlan} setLabel={setLabel} unresolvedSets={unresolvedSets} />
+            <p className="stock-caption">チップ合計 {tipPlan.tips} 本（セットごとに交換すると {tipPlan.naiveTips} 本）。合わせる数字と回数は各素材欄の下に表示します。</p>
 
             {resultOrder === "material" ? (
               <div className="result-set-list">
                 {materialOrder.map((material) => (
+                  <div key={material} className="material-result-group">
                   <article className="result-set" key={material}>
                     <div className="result-set-title">
                       <h3>{material}</h3>
@@ -995,6 +999,8 @@ function MainComponent() {
                       {setNumbers.map((setNumber) => renderResultRow(setNumber, material, "set"))}
                     </div>
                   </article>
+                  <PipettePlan plan={materialTipPlan(tipPlan, material)} setLabel={setLabel} showGuide={false} title={`${material}のピペット目盛`} />
+                  </div>
                 ))}
                 <article className="result-set">
                   <div className="result-set-title">
@@ -1029,6 +1035,7 @@ function MainComponent() {
                 ))}
               </div>
             )}
+            <PipettePlan plan={acidPlan} setLabel={setLabel} unresolvedSets={unresolvedSets} title="追加硝酸のピペット目盛・使い方" />
             <div className="reagent-section">
               <div>
                 <h3>必要な試薬量</h3>

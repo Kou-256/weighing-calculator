@@ -237,7 +237,7 @@ h3 { font-weight: 600; }
   padding: 4px;
   border: 1px solid var(--border);
   border-radius: 999px;
-  background: var(--page);
+  background: var(--segmented-background);
 }
 
 .compound-toggle::before {
@@ -258,6 +258,7 @@ h3 { font-weight: 600; }
 .compound-toggle.is-second-selected::before { transform: translateX(100%); }
 
 .compound-toggle button {
+  color: var(--text);
   position: relative;
   z-index: 1;
   min-height: 40px;
@@ -276,7 +277,7 @@ h3 { font-weight: 600; }
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .compound-toggle button:not(.is-selected):hover { color: var(--accent); }
+  .compound-toggle button:not(.is-selected):hover { color: var(--text); }
 }
 
 .unit-field,

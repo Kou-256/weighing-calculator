@@ -82,7 +82,7 @@ export function buildTipPlan(lines, acid = []) {
     const pipette = pipetteById(line.pipetteId);
     if (!pipette) continue;
     const id = `${line.key}|${pipette.id}`;
-    if (!groups.has(id)) groups.set(id, { id, kind: "stock", name: line.name, pipette, entries: [] });
+    if (!groups.has(id)) groups.set(id, { id, kind: "stock", name: line.name, material: line.material, pipette, entries: [] });
     groups.get(id).entries.push({ setNumber: line.setNumber, totalUl: line.totalUl, label: line.label });
   }
 
@@ -122,3 +122,18 @@ export function counterDigits(pipetteId, settingUl) {
 }
 
 export const formatSetting = (pipetteId, settingUl) => pipetteId === "large" ? `${(settingUl / 1000).toFixed(2)} mL` : `${Math.round(settingUl)} µL`;
+
+// Display-only projection: never recalculate or change dispensing settings.
+export function materialTipPlan(plan, material, setNumber = null) {
+  const groups = plan.groups.filter(group => group.kind === "stock" && group.material === material)
+    .map(group => {
+      const entries = group.entries.filter(entry => setNumber === null || entry.setNumber === setNumber);
+      const operations = group.operations.map(operation => ({ ...operation,
+        items: operation.items.filter(item => setNumber === null || item.setNumber === setNumber),
+      })).filter(operation => operation.items.length).map(operation => ({ ...operation,
+        aspirations: operation.items.reduce((sum, item) => sum + item.count, 0),
+      }));
+      return { ...group, entries, operations, aspirations: operations.reduce((sum, operation) => sum + operation.aspirations, 0) };
+    }).filter(group => group.entries.length);
+  return { ...plan, groups, tips: groups.length, naiveTips: groups.reduce((sum, group) => sum + group.entries.length, 0) };
+}

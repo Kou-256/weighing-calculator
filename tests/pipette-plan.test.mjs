@@ -1,10 +1,29 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildTipPlan, splitVolume, commonSetting, choosePipette, counterDigits, validTotalVolume } from "../src/lib/pipette-plan.mjs";
+import { buildTipPlan, materialTipPlan, splitVolume, commonSetting, choosePipette, counterDigits, validTotalVolume } from "../src/lib/pipette-plan.mjs";
 import { PIPETTES } from "../src/lib/stocks.mjs";
 import { allStockLines, updateDelivery } from "../src/lib/stock-delivery.mjs";
 
 const [micro, large] = PIPETTES;
+
+test("material displays retain exact settings and show only their own sets", () => {
+  const plan = buildTipPlan([
+    {setNumber:1,key:"eu",material:"Eu₂O₃",name:"Eu",pipetteId:"micro",totalUl:1500},
+    {setNumber:2,key:"eu",material:"Eu₂O₃",name:"Eu",pipetteId:"micro",totalUl:500},
+    {setNumber:1,key:"bi",material:"Bi₂O₃",name:"Bi",pipetteId:"micro",totalUl:400},
+  ], [{setNumber:1,maxUl:3100}]);
+  const original = JSON.stringify(plan);
+  const eu = materialTipPlan(plan,"Eu₂O₃");
+  assert.equal(eu.groups.length,1);
+  assert.equal(eu.groups[0].operations[0].settingUl,500);
+  assert.deepEqual(eu.groups[0].operations[0].items.map(item=>item.count),[3,1]);
+  assert.equal(eu.naiveTips,2);
+  const second = materialTipPlan(plan,"Eu₂O₃",2);
+  assert.deepEqual(second.groups[0].operations[0].items.map(item=>item.setNumber),[2]);
+  assert.equal(second.groups[0].aspirations,1);
+  assert.equal(materialTipPlan(plan,"Y₂O₃").groups.length,0);
+  assert.equal(JSON.stringify(plan),original);
+});
 
 test("one solution with 1.5 mL and 500 uL uses the small pipette at 500 uL only", () => {
   assert.equal(choosePipette([1500, 500]).id, "micro");
