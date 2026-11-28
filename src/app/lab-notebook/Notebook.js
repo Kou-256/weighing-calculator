@@ -16,6 +16,7 @@ import { RiAddLine, RiArrowDownSLine, RiBookOpenLine, RiCameraLine, RiCheckLine,
 import { cx } from '@/utils/cx';
 import { HostToggle, NotebookDateTime, NotebookFilePicker } from './NotebookControls';
 import NotebookManager from './NotebookManager';
+import CalculatorImport from './CalculatorImport';
 import StepVisual, { stepAction } from './StepVisual';
 
 const INBOX_KEY = 'weighing_notebook_transfer_v1';
@@ -267,10 +268,18 @@ export default function Notebook() {
   const updateStep = (id, patch) => mutate(old => old.map(n => n.id === selected ? { ...n, steps: n.steps.map(s => s.id === id ? { ...s, ...patch } : s) } : n));
   const addNote = (snapshot, host = selectedHost) => {
     if (notes.length >= 500) { setError('試料は500件までです。バックアップして整理してください。'); return; }
-    const name = snapshot ? `${snapshot.compound} セット${snapshot.setNumber}` : `試料 ${notes.length + 1}`;
-    const created = createNote(name, snapshot, localDateTime(), host);
+    const created = createNote(undefined, snapshot, localDateTime(), host);
     mutate(old => [...old, created]); setSelected(created.id); setPopupUrl(''); setView('conditions');
     if (snapshot) { sessionStorage.removeItem(INBOX_KEY); setTransfer(null); }
+  };
+  const importCalculatorNotes = snapshots => {
+    if (!ready) return false;
+    if (stateRef.current.length + snapshots.length > 500) throw new Error('試料はごみ箱を含めて500件までです。');
+    const created = snapshots.map(snapshot => createNote(undefined, snapshot));
+    mutate(old => [...old, ...created]);
+    setSelected(created[0].id); setPopupUrl(''); setView('conditions');
+    setNotice(`計算ツールから${created.length}件の試料ノートを追加しました。`);
+    return true;
   };
   const addPhotos = async (stepId, files) => {
     const noteId = selected;
@@ -375,6 +384,7 @@ export default function Notebook() {
 
     {error && <div className="error-message nb-message" role="alert"><p>{error}</p><div className="nb-actions"><Button variant="secondary" className="nb-control-button" onClick={retrySave}>保存を再試行 / 再読み込み</Button>{error.startsWith('保存できませんでした。') && <Button variant="secondary" className="nb-control-button" onClick={() => { if (window.confirm('未保存の変更は失われます。必要なら先に写真付きバックアップを書き出してください。保存済み記録を読み直しますか？')) { dirty.current = false; window.location.reload(); } }}>保存済み記録を読み直す</Button>}</div></div>}
     {notice && <div className="nb-notice" role="status"><p>{notice}</p>{popupUrl && <a href={popupUrl} target="_blank" rel="noopener noreferrer">別タブでノートを開く</a>}<Button variant="secondary" className="nb-control-button" onClick={() => { setNotice(''); setPopupUrl(''); }}>閉じる</Button></div>}
+    <CalculatorImport ready={ready} suppressed={Boolean(transfer)} remaining={500 - notes.length} onImport={importCalculatorNotes} />
     {transfer && <section className="section-block nb-transfer"><p className="eyebrow">FROM WEIGHING CALCULATOR</p><h2>秤量計算のセット{transfer.snapshot.setNumber}を受け取りました</h2><p>{transfer.snapshot.compound} · {transfer.snapshot.targetMol} mol。計算値・実測値・ストックの設定を、新しい試料として保存します。</p><div className="nb-actions"><Button className="nb-control-button" leadingIcon={RiAddLine} disabled={!ready} onClick={() => addNote(transfer.snapshot)}>この条件で試料を作成</Button><Button variant="secondary" className="nb-control-button" onClick={() => { sessionStorage.removeItem(INBOX_KEY); setTransfer(null); }}>取り込まない</Button></div></section>}
 
     <Tabs selectedKey={view} onSelectionChange={key => setView(String(key))} className="nb-views">

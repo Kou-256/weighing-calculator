@@ -8,6 +8,7 @@ import { resetWeighingStockWorkspace } from "@/lib/calculator-reset.mjs";
 import NotebookTransfer from "./NotebookTransfer";
 import { StockProvider, useStocks, StockManager, DeliverySelector, StockDose, StockBudget, allStockLines, liquidBudget } from "./StockWorkspace";
 import CompositionImport from "./CompositionImport";
+import { RESULT_ORDER_VERSION, restoreResultOrder } from "../../lib/result-order.mjs";
 import PipettePlan from "./PipettePlan";
 import { buildTipPlan } from "../../lib/pipette-plan.mjs";
 import { csvCell, downloadFile, concentration } from "../../lib/stocks.mjs";
@@ -291,7 +292,7 @@ function MainComponent() {
       setWeightedMaterials(normalizeSets(JSON.parse(localStorage.getItem(STORAGE_KEYS.weightedMaterials) || "{}"), savedCount));
       const savedLabels = JSON.parse(localStorage.getItem(STORAGE_KEYS.setLabels) || "{}");
       setSetLabels(savedLabels && typeof savedLabels === "object" ? savedLabels : {});
-      setResultOrder(localStorage.getItem(STORAGE_KEYS.resultOrder) === "set" ? "set" : "material");
+      setResultOrder(restoreResultOrder(localStorage.getItem(STORAGE_KEYS.resultOrder), localStorage.getItem("weighing_resultOrderVersion")));
     } catch (error) {
       console.error("保存済みデータを読み込めませんでした。", error);
     } finally {
@@ -314,6 +315,7 @@ function MainComponent() {
       [STORAGE_KEYS.weightedMaterials]: JSON.stringify(weightedMaterials),
       [STORAGE_KEYS.setLabels]: JSON.stringify(setLabels),
       [STORAGE_KEYS.resultOrder]: resultOrder,
+      weighing_resultOrderVersion: RESULT_ORDER_VERSION,
     };
     Object.entries(values).forEach(([key, value]) => localStorage.setItem(key, value));
   }, [isHydrated, selectedCompound, selectedDopants, targetMol, setCount, decimalPlaces, adjustmentStep, concentrationStep, concentrationSets, measuredValues, weightedMaterials, setLabels, resultOrder]);

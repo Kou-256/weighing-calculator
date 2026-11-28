@@ -299,3 +299,21 @@
 @media (prefers-reduced-motion: reduce) {
   .nb-page *, .nb-calendar-popover * { animation: none !important; transition: none !important; }
 }
+.nb-import { @apply mb-5 rounded-3xl border border-border-button-default bg-background-primary-default p-5 sm:p-6; }
+.nb-import-heading h2 { @apply mb-2; line-height: 1.6; text-wrap: pretty; }
+.nb-import-heading p { @apply text-headline-regular text-text-secondary; line-height: 1.8; }
+.nb-import-summary { @apply mt-4 flex flex-wrap items-center gap-3 rounded-xl bg-background-secondary-default p-4 text-headline-regular; }
+.nb-import-summary strong { @apply text-title-3-semibold text-accent-700; }
+.nb-import-selection { @apply mt-4 flex flex-wrap items-center justify-between gap-2; }
+.nb-import-selection .nb-hint { @apply mt-0; }
+.nb-import-sets { @apply m-0 mt-2 grid list-none gap-3 p-0 sm:grid-cols-2; }
+.nb-import-sets li { @apply min-w-0; }
+.nb-page .nb-import-set { @apply h-auto min-h-20 w-full items-start justify-start rounded-xl border border-border-button-default bg-background-primary-default p-4 text-start text-text-primary; }
+.nb-import-set > span { @apply min-w-0 flex-1; }
+.nb-import-set > svg { @apply mt-1 shrink-0; }
+.nb-import-set-copy { @apply flex min-w-0 flex-col gap-1; overflow-wrap: anywhere; }
+.nb-import-set-copy strong { @apply text-headline-semibold; }
+.nb-import-set-copy > span, .nb-import-set-copy small { @apply text-body-regular text-text-secondary; line-height: 1.8; white-space: normal; }
+.nb-page .nb-import-set-selected { @apply border-accent-600 bg-accent-50; }
+.nb-import-set-selected .nb-import-set-copy strong, .nb-import-set-selected > svg { @apply text-accent-700; }
+.nb-import-collapsed { @apply mb-5; }

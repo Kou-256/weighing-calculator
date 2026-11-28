@@ -58,9 +58,11 @@ export function noteHost(note) {
 }
 
 export function createNote(name, snapshot = null, start = localDateTime(), host = 'yvo4') {
+  const resolvedHost = noteHost({ host, snapshot });
+  const defaultName = `${NOTEBOOK_HOSTS[resolvedHost].formula}-${start.slice(0, 10).replaceAll('-', '')}`;
   return {
-    id: crypto.randomUUID(), name, start, createdAt: new Date().toISOString(),
-    host: noteHost({ host, snapshot }),
+    id: crypto.randomUUID(), name: name ?? defaultName, start, createdAt: new Date().toISOString(),
+    host: resolvedHost,
     protocolVersion: NOTEBOOK_VERSION, sample: String(snapshot?.sampleLabel || ''), operator: '', composition: '', memo: '', snapshot,
     steps: STEPS.map(step => ({ ...step, plannedStart: '', actualStart: '', actualEnd: '', done: false, memo: '', photos: [] })),
   };
