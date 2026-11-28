@@ -599,7 +599,9 @@ function MainComponent() {
           <DeliverySelector material={material} element={element} setNumber={setNumber} line={line} />
           {line && <StockDose line={line} budget={budget} targetMol={targetMol} setNumber={setNumber}
           doneId={weightedMaterials[setNumber]?.[material]} onDoneChange={(value) => setWeighted(setNumber, material, value)}
-          portion={portionFor(line)} />}
+          portion={portionFor(line)}>
+            <PipettePlan plan={materialTipPlan(tipPlan, material, setNumber)} setLabel={setLabel} showGuide={false} perSet title="ピペットの目盛" />
+          </StockDose>}
         </div>}
         {!line && <>
         <div className="measured-field">
@@ -656,7 +658,6 @@ function MainComponent() {
         </div>
         </>}
       </div>
-      {line && <PipettePlan plan={materialTipPlan(tipPlan, material, setNumber)} setLabel={setLabel} showGuide={false} perSet title={`セット ${setNumber} ${material}のピペット目盛`} />}
       </React.Fragment>
     );
   };
@@ -986,7 +987,7 @@ function MainComponent() {
             </div>
             <p className="adjustment-guide">{resultOrder === "material" ? "同じ試薬をセット1から順に並べています。同じ匙・同じストックのまま続けて量り取れます。" : "セットごとに全試薬を並べています。"}微調整の中央の数値を変更すると、±ボタンと実測値の矢印キーの増減幅が変わります。</p>
 
-            <p className="stock-caption">チップ合計 {tipPlan.tips} 本（セットごとに交換すると {tipPlan.naiveTips} 本）。合わせる数字と回数は各素材欄の下に表示します。</p>
+            <p className="stock-caption">チップ合計 {tipPlan.tips} 本（セットごとに交換すると {tipPlan.naiveTips} 本）。合わせる数字と回数は各セットの枠内に表示します。</p>
 
             {resultOrder === "material" ? (
               <div className="result-set-list">

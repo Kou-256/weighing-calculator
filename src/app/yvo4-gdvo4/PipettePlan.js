@@ -45,7 +45,7 @@ export default function PipettePlan({ plan, setLabel, unresolvedSets = [], showG
   if (!plan.groups.length) return null;
   const usedModels = [...new Set(plan.groups.map((group) => group.pipette.id))];
   return (
-    <section className="pipette-plan" aria-labelledby={titleId}>
+    <section className={perSet ? "pipette-plan is-inline" : "pipette-plan"} aria-labelledby={titleId}>
       <div className="stock-dose-title">
         <h3 id={titleId}>{title}</h3>
         <span>{perSet ? "同じ溶液で共用：" : ""}チップ {plan.tips} 本{plan.naiveTips > plan.tips ? `（セットごとに交換すると ${plan.naiveTips} 本）` : ""}</span>
@@ -67,7 +67,7 @@ export default function PipettePlan({ plan, setLabel, unresolvedSets = [], showG
         {plan.groups.map((group, groupIndex) => (
           <li key={group.id} className="pipette-group">
             <div className="pipette-group-title">
-              <strong><span className="pipette-step-number">{groupIndex + 1}</span>{group.name}</strong>
+              {!perSet && <strong><span className="pipette-step-number">{groupIndex + 1}</span>{group.name}</strong>}
               <PipetteBadge pipette={group.pipette} />
             </div>
             <p className="stock-caption">同じ溶液には同じチップを使い、以下の数字に合わせて分取します。{group.common ? `目盛は ${formatSetting(group.pipette.id, group.common)} のまま回数で調整します。` : ""}</p>
