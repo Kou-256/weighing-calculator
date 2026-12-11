@@ -1098,3 +1098,9 @@ button:disabled { cursor: not-allowed; opacity: .5; }
   .pipette-plan { padding: 13px; }
   .composition-import .stock-field textarea { font-size: 16px; }
 }
+
+/* Stock edit / delete */
+.stock-undo { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
+.stock-undo .text-button { min-height: 32px; }
+.stock-delete { color: var(--danger); }
+.stock-editing { margin-left: 8px; padding: 2px 8px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-size: .72rem; font-weight: 600; vertical-align: middle; }

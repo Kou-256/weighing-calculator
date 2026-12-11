@@ -13,6 +13,8 @@ const StockContext=React.createContext(null);
 const emptyData=()=>({schema:1,stocks:[],records:[],delivery:{},drafts:{}});
 const newForm=()=>({name:"",...oxidePreset("Eu2O3"),massG:"",finalMl:"100",volumeMode:"minimum",batchCount:"200",finalVolumeConfirmed:false,designMode:"target",designMol:"0.004",designPercent:"0.01",designAliquotMl:"0.5",date:new Date().toLocaleDateString("sv-SE"),lot:"",container:"",operator:"",status:"unknown",...nitricPreset(),acidAmount:"",acidUnit:"ml",notes:""});
 const revisionForm=stock=>({...newForm(),...Object.fromEntries(Object.keys(oxidePreset(stock.oxideId)).filter(key=>key!=="oxideId"&&key!=="purity").map(key=>[key,""])),...stock,volumeMode:stock.volumeMode||"manual",finalVolumeConfirmed:false,designMode:stock.designMode||"mass",acidProduct:stock.acidProduct||"manual",acidName:stock.acidName||"硝酸（従来記録）",name:`${stock.name}（新版）`});
+// Edit in place: keep every stored value (including the volume confirmation).
+const editForm=stock=>({...newForm(),date:"",...stock});
 const uid=()=>crypto.randomUUID();
 
 export function StockProvider({children}) {
@@ -149,6 +151,9 @@ export function StockManager({acidTransfer}) {
   const [draftForm,setForm]=React.useState(newForm);
   const form=resolveStockForm(draftForm);
   const [parentId,setParentId]=React.useState(null);
+  const [editingId,setEditingId]=React.useState(null);
+  const [lastDeleted,setLastDeleted]=React.useState(null);
+  const formRef=React.useRef(null);
   const [message,setMessage]=React.useState("");
   const [problem,setProblem]=React.useState("");
   React.useEffect(()=>{
@@ -186,10 +191,47 @@ export function StockManager({acidTransfer}) {
     if(preparationProblem){setProblem(preparationProblem);return;}
     if(!STOCK_OXIDES.some(oxide=>oxide.id===form.oxideId)){setProblem("Y₂O₃は粉末秤量のみ対応しています。");return;}
     if(!ready||storageError){setProblem("保存先を確認してください。台帳を読み込めない場合はJSONバックアップを確認してください。");return;}
+    if(editingId){
+      const original=data.stocks.find(item=>item.id===editingId);
+      if(!original){setProblem("編集中のストックが見つかりません（削除された可能性があります）。新しいストックとして登録してください。");setEditingId(null);return;}
+      const updated={...original,...form,preparationPlan:preparationSummary(form),name:form.name.trim(),id:original.id,createdAt:original.createdAt,parentId:original.parentId??null,archived:original.archived===true,favorite:original.favorite===true,updatedAt:new Date().toISOString()};
+      setData(old=>({...old,stocks:old.stocks.map(item=>item.id===original.id?updated:item)}));
+      setMessage(`${updated.name}の変更を保存しました。過去の使用履歴は記録時の内容のまま残ります。`);setForm(newForm());setEditingId(null);
+      return;
+    }
     if(data.stocks.length>=500){setProblem("ストックの登録上限は500件です。バックアップを保存して台帳を整理してください。");return;}
     const stock={...form,preparationPlan:preparationSummary(form),name:form.name.trim(),id:uid(),createdAt:new Date().toISOString(),parentId,archived:false};
     setData(old=>({...old,stocks:[...old.stocks,stock]}));
     setMessage(`${stock.name}を登録しました。`);setForm(newForm());setParentId(null);
+  };
+  const startEdit=stock=>{
+    setForm(editForm(stock));setEditingId(stock.id);setParentId(null);setProblem("");
+    setMessage(`「${stock.name}」を上のフォームに読み込みました。変更して「変更を保存」を押すと、この台帳を上書きします。`);
+    requestAnimationFrame(()=>formRef.current?.scrollIntoView({behavior:"smooth",block:"start"}));
+  };
+  const cancelEdit=()=>{setForm(newForm());setEditingId(null);setParentId(null);setMessage("");};
+  const deleteStock=stock=>{
+    const used=data.records.filter(r=>r.stock?.id===stock.id).length;
+    const note=used?`\n使用履歴${used}件は記録時の内容のまま残ります。`:"";
+    if(!window.confirm(`「${stock.name}」を台帳から削除しますか？${note}\nこの画面の「元に戻す」で取り消せます。`))return;
+    const index=data.stocks.findIndex(item=>item.id===stock.id);
+    // Remove selections that point at the deleted stock so sets fall back to auto/powder.
+    const delivery=Object.fromEntries(Object.entries(data.delivery||{}).filter(([,value])=>value?.stockId===stock.id));
+    setData(old=>({...old,stocks:old.stocks.filter(item=>item.id!==stock.id),delivery:Object.fromEntries(Object.entries(old.delivery||{}).filter(([,value])=>value?.stockId!==stock.id))}));
+    setLastDeleted({stock,index,delivery});
+    if(editingId===stock.id)cancelEdit();
+    if(testId===stock.id)setTestId("");
+    setProblem("");setMessage("");
+  };
+  const undoDelete=()=>{
+    if(!lastDeleted)return;
+    const {stock,index,delivery}=lastDeleted;
+    setData(old=>{
+      if(old.stocks.some(item=>item.id===stock.id))return old;
+      const stocks=[...old.stocks];stocks.splice(Math.min(index,stocks.length),0,stock);
+      return {...old,stocks,delivery:{...delivery,...old.delivery}};
+    });
+    setLastDeleted(null);setMessage(`「${stock.name}」を元に戻しました。`);
   };
   return <section className="section-block stock-workspace" aria-labelledby="stock-title">
     <div className="section-heading"><div><h2 id="stock-title">ストック溶液</h2><p>酸化物を硝酸に溶解し、冷却後に定容した溶液を管理します。</p></div></div>
@@ -202,8 +244,10 @@ export function StockManager({acidTransfer}) {
     {storageError&&<p className="stock-warning" role="alert">{storageError}</p>}
     {problem&&<p className="stock-warning" role="alert">{problem}</p>}
     {message&&<p className="stock-success" role="status">{message}</p>}
-    <form onSubmit={save} className="stock-create">
-      <h3>{parentId?"新しい版として登録":"新しいストックを登録"}</h3>
+    {lastDeleted&&<div className="stock-success stock-undo" role="status"><span>「{lastDeleted.stock.name}」を削除しました。</span><button type="button" className="text-button" onClick={undoDelete}>元に戻す</button></div>}
+    <form onSubmit={save} className="stock-create" ref={formRef}>
+      <h3>{editingId?`編集中：${data.stocks.find(item=>item.id===editingId)?.name||""}`:parentId?"新しい版として登録":"新しいストックを登録"}</h3>
+      {editingId&&<p className="stock-caption">保存するとこの台帳を上書きします。結果画面のこのストックを使う分取量は新しい内容で再計算され、完了チェックは外れます。過去の使用履歴は変わりません。調製し直した溶液は「複製・新しい版を作成」で別に登録してください。</p>}
       <StockPreparationForm form={form} setForm={setForm} transferNotice={acidTransfer}/>
       {!formError && <div className="stock-preview">
         <dl className="stock-metrics"><div><dt>{oxideById(form.oxideId).element}として</dt><dd>{pretty(c*1000)} mmol/L</dd></div><div><dt>{oxideById(form.oxideId).formula}換算</dt><dd>{pretty(Number(form.massG)*(form.purity?Number(form.purity)/100:1)*1000/Number(form.finalMl))} mg/mL</dd></div></dl>
@@ -215,19 +259,19 @@ export function StockManager({acidTransfer}) {
           <p>計算値は全量溶解・定量移送を前提とします。実際の溶解条件、沈殿の有無、保存安定性は別途確認してください。</p>
         </details>
       </div>}
-      <button className="primary-button" type="submit" disabled={!ready||Boolean(storageError)}>ストックを登録</button>
-      {parentId&&<button type="button" className="text-button" onClick={()=>{setForm(newForm());setParentId(null);}}>編集を取り消す</button>}
+      <button className="primary-button" type="submit" disabled={!ready||Boolean(storageError)}>{editingId?"変更を保存":"ストックを登録"}</button>
+      {(parentId||editingId)&&<button type="button" className="text-button" onClick={cancelEdit}>編集を取り消す</button>}
     </form>
     <div className="stock-ledger"><h3>登録したストック <span className="stock-count">{availableStocks.length}</span></h3>
       {!availableStocks.length&&<p className="stock-empty">まだストックがありません。実秤量値と最終定容体積から登録してください。</p>}
       {availableStocks.map(s=><article key={s.id} className={`stock-card ${s.archived?"is-archived":""}`}>
-        <div className="stock-dose-title"><h4>{s.name}</h4><span>{oxideById(s.oxideId).formula}</span><button type="button" className="text-button stock-favorite" aria-pressed={s.favorite===true} aria-label={`${s.name} お気に入り`} onClick={()=>setData(old=>({...old,stocks:old.stocks.map(item=>item.id===s.id?{...item,favorite:!item.favorite}:item)}))}>{s.favorite?"★ お気に入り":"☆ よく使うものに登録"}</button></div>
+        <div className="stock-dose-title"><h4>{s.name}{editingId===s.id&&<small className="stock-editing">編集中</small>}</h4><span>{oxideById(s.oxideId).formula}</span><button type="button" className="text-button stock-favorite" aria-pressed={s.favorite===true} aria-label={`${s.name} お気に入り`} onClick={()=>setData(old=>({...old,stocks:old.stocks.map(item=>item.id===s.id?{...item,favorite:!item.favorite}:item)}))}>{s.favorite?"★ お気に入り":"☆ よく使うものに登録"}</button></div>
         <p className="stock-card-concentration">{pretty(concentration(s)*1000)} <small>mmol/L（金属基準）</small></p>
         <p className="stock-caption">{s.massG} g → {s.finalMl} mL · {s.date||"日付未登録"} · {s.purity?`酸化物含量${s.purity}%`:"純度補正なし"}</p>
         {s.preparationPlan&&<p className="stock-caption">登録時の初期硝酸投入計画：{s.preparationPlan.initialMl===null||s.preparationPlan.initialMl==null?"未確定":`${pretty(s.preparationPlan.initialMl)} mL（${s.preparationPlan.acidSource==="factor"?"指定倍率から算出":"ユーザー指定"}）`}。実際の投入記録とは別に保持します。</p>}
         <p className={s.status==="clear"?"stock-success":"stock-warning"}>{s.archived?"使用停止 · ":""}{s.status==="clear"?"全量溶解・残渣なしを確認":s.status==="precipitate"?"白濁・沈殿・残渣あり":"溶解状態未確認"}</p>
-        <details className="stock-details"><summary>調製記録を表示</summary><p>ロット：{s.lot||"—"}／容器：{s.container||"—"}／調製者：{s.operator||"—"}</p><p>酸化物：{s.manufacturer||"メーカー未記録"}／{s.productCode||"品番未記録"}／表示純度 {s.reportedPurity?`${s.reportedPurity}%（記録用）`:"未確認"}／計算モル質量 {pretty(stockMolarMass(s))} g/mol</p><p>溶解・定容用：{s.acidName||"60–61%硝酸（従来記録）"} · 溶解時投入 {s.acidAmount||"未記録"} {s.acidAmount?s.acidUnit:""} · 濃度 {s.acidMode==="weight"?`${s.acidPercent} w/w%`:s.acidMode==="molar"?`${s.acidMolarity} mol/L`:"60–61 w/w%"} · 密度 {s.acidDensity||"未記録"} g/mL</p>{s.designMode==="target"&&<p>設計条件：{s.designMol} mol合成、{oxideById(s.oxideId).element} {s.designPercent} mol%／分取 {s.designAliquotMl} mL。</p>}<p className="stock-notes">{s.notes||"メモなし"}</p><p>台帳ID：{s.id}</p></details>
-        <div className="stock-toolbar"><button type="button" className="text-button" onClick={()=>{setForm(revisionForm(s));setParentId(s.id);setMessage("上のフォームで変更し、新しい版として登録してください。旧版と使用履歴は保持します。");}}>複製・新しい版を作成</button><button type="button" className="text-button" onClick={()=>setData(old=>({...old,stocks:old.stocks.map(item=>item.id===s.id?{...item,archived:!item.archived}:item)}))}>{s.archived?"使用を再開":"使用を停止"}</button></div>
+        <details className="stock-details"><summary>調製記録を表示</summary><p>ロット：{s.lot||"—"}／容器：{s.container||"—"}／調製者：{s.operator||"—"}</p><p>酸化物：{s.manufacturer||"メーカー未記録"}／{s.productCode||"品番未記録"}／表示純度 {s.reportedPurity?`${s.reportedPurity}%（記録用）`:"未確認"}／計算モル質量 {pretty(stockMolarMass(s))} g/mol</p><p>溶解・定容用：{s.acidName||"60–61%硝酸（従来記録）"} · 溶解時投入 {s.acidAmount||"未記録"} {s.acidAmount?s.acidUnit:""} · 濃度 {s.acidMode==="weight"?`${s.acidPercent} w/w%`:s.acidMode==="molar"?`${s.acidMolarity} mol/L`:"60–61 w/w%"} · 密度 {s.acidDensity||"未記録"} g/mL</p>{s.designMode==="target"&&<p>設計条件：{s.designMol} mol合成、{oxideById(s.oxideId).element} {s.designPercent} mol%／分取 {s.designAliquotMl} mL。</p>}<p className="stock-notes">{s.notes||"メモなし"}</p><p>台帳ID：{s.id}{s.updatedAt?` · 最終編集 ${new Date(s.updatedAt).toLocaleString("ja-JP")}`:""}</p></details>
+        <div className="stock-toolbar"><button type="button" className="text-button" onClick={()=>startEdit(s)}>編集</button><button type="button" className="text-button" onClick={()=>{setForm(revisionForm(s));setParentId(s.id);setEditingId(null);setMessage("上のフォームで変更し、新しい版として登録してください。旧版と使用履歴は保持します。");}}>複製・新しい版を作成</button><button type="button" className="text-button" onClick={()=>setData(old=>({...old,stocks:old.stocks.map(item=>item.id===s.id?{...item,archived:!item.archived}:item)}))}>{s.archived?"使用を再開":"使用を停止"}</button><button type="button" className="text-button stock-delete" onClick={()=>deleteStock(s)}>削除</button></div>
       </article>)}
     </div>
     <section className="stock-aliquot-test"><h3>分取体積から添加量を確認</h3><div className="stock-form-grid"><label className="stock-field">ストック<select value={testId} onChange={e=>setTestId(e.target.value)}><option value="">選択してください</option>{availableStocks.filter(s=>!s.archived).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label><label className="stock-field">分取体積（µL）<input type="number" min="0" step="any" value={testUl} onChange={e=>setTestUl(e.target.value)}/></label></div>
