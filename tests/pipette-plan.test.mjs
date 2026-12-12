@@ -50,13 +50,15 @@ test("volumes are split evenly and dial settings run from large to small", () =>
   assert.equal(plan.groups[0].aspirations, 4);
 });
 
-test("acid uses one pipette for all sets and never exceeds the limit", () => {
+test("acid uses one pipette for all sets and rounds to the nearest step", () => {
   const plan = buildTipPlan([], [{ setNumber: 1, maxUl: 4612.3 }, { setNumber: 2, maxUl: 3999.9 }, { setNumber: 3, maxUl: 0 }]);
   assert.equal(plan.tips, 1);
   assert.equal(plan.acid[1].pipette.id, "large");
   assert.equal(plan.acid[1].totalUl, 4610);
-  assert.ok(plan.acid[1].differenceUl <= 0);
-  assert.equal(plan.acid[2].totalUl, 3990);
+  assert.ok(Math.abs(plan.acid[1].differenceUl - -2.3) < 1e-6);
+  assert.equal(plan.acid[2].totalUl, 4000);
+  assert.ok(Math.abs(plan.acidTotalUl - 8610) < 1e-6);
+  assert.equal(buildTipPlan([], [{ setNumber: 1, maxUl: 3515 }]).acid[1].totalUl, 3520);
   assert.deepEqual(plan.acid[3].parts, []);
   const mixed = buildTipPlan([], [{ setNumber: 1, maxUl: 4500 }, { setNumber: 2, maxUl: 600.4 }, { setNumber: 3, maxUl: 50 }]);
   assert.equal(mixed.acid[1].pipette.id, "micro");
