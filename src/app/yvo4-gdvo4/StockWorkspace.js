@@ -140,7 +140,7 @@ export function StockBudget({budget,acid}) {
     {budget.over && <p className="stock-warning" role="alert">上限を{pretty(-budget.remainingMl)} mL超えています。濃いストックまたは粉末への切替が必要です。</p>}
     {budget.unresolved && <p className="stock-warning" role="alert">ストック・溶解状態・分取体積を確認してください。追加硝酸量と添加完了は確定できません。</p>}
     {!budget.over&&!budget.unresolved && <>
-      {acid && !acid.error ? <p className="stock-caption">追加硝酸：{acid.parts?.length ? `${acid.pipette.model}で ${portionText(acid.pipette,acid.parts)}（全セット同じピペット・チップ）` : "追加なし"}。添加液量の設定合計 {pretty(budget.usedMl+acid.totalUl/1000)} mL（上限との差 {pretty(acid.differenceUl/1000)} mL）。</p> : <p className="stock-warning">{acid?.error||"残り量は登録ピペットで設定できません。"}分取計画を見直してください。</p>}
+      {acid && !acid.error ? <p className="stock-caption">追加硝酸：{acid.parts?.length ? `${acid.pipette.model}で ${portionText(acid.pipette,acid.parts)}（全セット同じピペット・チップ）` : "追加なし"}。添加液量の設定合計 {pretty(budget.usedMl+acid.totalUl/1000)} mL（上限との差 {acid.differenceUl>0?"+":""}{pretty(acid.differenceUl/1000)} mL・四捨五入）。</p> : <p className="stock-warning">{acid?.error||"残り量は登録ピペットで設定できません。"}分取計画を見直してください。</p>}
     </>}
     <details className="stock-details"><summary>液量の計算条件</summary><p>上限 = 5 mL × 目標モル数 ÷ 0.004 mol。追加硝酸 = 上限 − 全ストックの分取体積合計。これは添加する液量の管理値で、混合後の実測体積や純HNO₃量ではありません。</p><p>希硝酸のストックを使うと、同じ液量でもHNO₃量・持ち込む水量が変わります。従来の濃硝酸レシピと同じ条件になるとはみなさず、使用する追加硝酸の濃度と全体の水量は実験レシピに従って確認してください。</p></details>
   </div>;

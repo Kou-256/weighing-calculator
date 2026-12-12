@@ -12,6 +12,7 @@ import { RESULT_ORDER_VERSION, restoreResultOrder } from "../../lib/result-order
 import PipettePlan from "./PipettePlan";
 import { buildTipPlan, materialTipPlan } from "../../lib/pipette-plan.mjs";
 import { csvCell, downloadFile, concentration } from "../../lib/stocks.mjs";
+import { NITRIC_ACID } from "../../lib/reagent-presets.mjs";
 import AcidDilutionCalculator from "./AcidDilutionCalculator";
 import { DEFAULT_CONCENTRATION_STEP, validConcentrationStep, concentrationPrecision, shiftConcentration } from "../../lib/concentration-step.mjs";
 
@@ -1038,6 +1039,22 @@ function MainComponent() {
               </div>
             )}
             <PipettePlan plan={acidPlan} setLabel={setLabel} unresolvedSets={unresolvedSets} title="追加硝酸のピペット目盛・使い方" />
+            {tipPlan.acidTotalUl > 0 && (() => {
+              const totalMl = tipPlan.acidTotalUl / 1000, density = Number(NITRIC_ACID.density);
+              const sets = Object.values(tipPlan.acid).filter((item) => item.totalUl > 0).length;
+              return (
+                <div className="reagent-section acid-total">
+                  <div>
+                    <h3>追加濃硝酸の合計</h3>
+                    <p>ピペット設定値（四捨五入）を{sets}セット分合計した量です。g は{NITRIC_ACID.name.replace(/\(.*\)/, "")}の比重 {NITRIC_ACID.density} で換算した目安です。{unresolvedSets.length ? `未確定のセット（${unresolvedSets.join("、")}）は含みません。` : ""}</p>
+                  </div>
+                  <dl>
+                    <div><dt>体積</dt><dd>{totalMl.toFixed(2)} mL</dd></div>
+                    <div><dt>質量（比重 {NITRIC_ACID.density}）</dt><dd>{(totalMl * density).toFixed(2)} g</dd></div>
+                  </dl>
+                </div>
+              );
+            })()}
             <div className="reagent-section">
               <div>
                 <h3>必要な試薬量</h3>

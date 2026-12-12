@@ -96,8 +96,8 @@ export function buildTipPlan(lines, acid = []) {
   const acidUsable = acidWanted.filter((item) => item.maxUl >= 100 - EPS);
   const pipetteForAcid = choosePipette(acidUsable.map((item) => item.maxUl));
   if (pipetteForAcid && acidUsable.length) {
-    // Never exceed the liquid limit: round down to the pipette step.
-    const entries = acidUsable.map((item) => ({ setNumber: item.setNumber, totalUl: Math.floor((item.maxUl + EPS) / pipetteForAcid.step) * pipetteForAcid.step, maxUl: item.maxUl }));
+    // Round to the nearest pipette step (losses in tips and evaporation offset a slight excess).
+    const entries = acidUsable.map((item) => ({ setNumber: item.setNumber, totalUl: Math.round(item.maxUl / pipetteForAcid.step + EPS) * pipetteForAcid.step, maxUl: item.maxUl }));
     groups.set("acid", { id: "acid", kind: "acid", name: "追加硝酸", pipette: pipetteForAcid, entries });
   }
 
@@ -108,7 +108,8 @@ export function buildTipPlan(lines, acid = []) {
   }
   // Baseline: a new tip for every solution in every set (and per pipette used).
   const naiveTips = planned.reduce((sum, group) => sum + group.entries.length, 0);
-  return { groups: planned, tips: planned.length, naiveTips, acid: acidResult };
+  const acidTotalUl = Object.values(acidResult).reduce((sum, item) => sum + (item.totalUl || 0), 0);
+  return { groups: planned, tips: planned.length, naiveTips, acid: acidResult, acidTotalUl };
 }
 
 // Digits shown in the counter window, top to bottom (see the AUP manual, fig. B).
